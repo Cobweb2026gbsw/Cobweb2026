@@ -154,17 +154,22 @@ write_state() {
 # foreground 대기 명령과 터미널 PGID 전환이 경합할 수 있습니다.
 group_alive() { [[ -n "$1" ]] && kill -0 -- "-$1" 2>/dev/null; }
 process_start() { LC_ALL=C ps -p "$1" -o lstart= 2>/dev/null | awk '{$1=$1; if (NF) print}'; }
+# EXIT trap에서도 성공/실패를 명시합니다. Linux Bash의 값 없는 return은
+# 직전 명령 대신 trap을 일으킨 종료 코드를 돌려줄 수 있습니다.
 remember_process() {
   local pid="$1" start known saved
   [[ -n "$pid" ]] || return 0
   if ! start="$(process_start "$pid")" || [[ -z "$start" ]]; then
     # 이미 종료한 짧은 작업은 기록할 필요가 없지만, 살아 있는데 조회할 수
     # 없는 프로세스는 소유했다고 추정하지 않습니다.
-    ! kill -0 "$pid" 2>/dev/null
-    return
+    if kill -0 "$pid" 2>/dev/null; then return 1; fi
+    return 0
   fi
   while IFS='|' read -r known saved; do
-    [[ "$known" != "$pid" ]] || { [[ "$saved" == "$start" ]]; return; }
+    if [[ "$known" == "$pid" ]]; then
+      [[ "$saved" == "$start" ]] || return 1
+      return 0
+    fi
   done <<< "$PROCESS_IDENTITIES"
   PROCESS_IDENTITIES="${PROCESS_IDENTITIES}${pid}|${start}"$'\n'
 }
@@ -190,7 +195,11 @@ owned_group() {
     if process_state "$pid"; then
       if pgid="$(ps -p "$pid" -o pgid= 2>/dev/null | awk '{$1=$1; print}')"; then
         if [[ "$pgid" == "$root" ]] && process_state "$pid"; then return 0; fi
-      else uncertain=true; fi
+      else
+        # TERM 뒤 조회 사이에 정상 종료한 프로세스는 소유권 불명으로 취급하지 않습니다.
+        if process_state "$pid"; then uncertain=true;
+        else state=$?; [[ "$state" != 2 ]] || uncertain=true; fi
+      fi
     else state=$?; [[ "$state" != 2 ]] || uncertain=true; fi
   done <<< "$PROCESS_IDENTITIES"
   [[ "$uncertain" != true ]] || return 2
@@ -210,7 +219,11 @@ signal_group() {
 descendants() {
   local captured state
   [[ -n "$1" ]] || return 0
-  if process_state "$1"; then :; else state=$?; [[ "$state" == 1 ]]; return; fi
+  if process_state "$1"; then :; else
+    state=$?
+    [[ "$state" == 1 ]] || return 1
+    return 0
+  fi
   captured="$(ps -axo pid=,ppid= | awk -v root="$1" '
     { parent[$1]=$2 }
     END { for (pid in parent) { cursor=pid;
