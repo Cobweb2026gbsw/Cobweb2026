@@ -2,7 +2,8 @@
 # 셸 런처 회귀: 격리된 임시 프로젝트 + 가짜 도구만 사용합니다.
 # 실제 Docker/Gradle/JDK 서버/컴파일/네트워크 호출은 없습니다.
 set -euo pipefail
-ulimit -v 262144 2>/dev/null || true
+# Node/V8는 시작 시 큰 가상 주소 공간을 예약하므로 ulimit -v로 제한하지 않습니다.
+# 실제 URL 검증 Node의 힙은 fixtures/run-tool.sh에서 제한합니다.
 TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_DIR="$(cd "$TEST_DIR/../../.." && pwd -P)"
 # URL 검증만 원래 Node로 실행하고 Docker/JDK 등은 계속 가짜 도구를 사용합니다.

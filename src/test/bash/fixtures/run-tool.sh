@@ -13,7 +13,10 @@ stage_fail() { [[ "${MOCK_FAIL_STAGE:-}" != "$1" ]] || exit 23; }
 
 case "$tool" in
   node)
-    if [[ "${1:-}" == */scripts/validate-public-base-url.mjs ]]; then exec "$REAL_NODE_BIN" "$@"; fi
+    if [[ "${1:-}" == */scripts/validate-public-base-url.mjs ]]; then
+      # 가상 주소 공간 예약은 허용하고, 이 작은 검증 스크립트의 JS 힙만 제한합니다.
+      exec "$REAL_NODE_BIN" --max-old-space-size=64 --max-semi-space-size=4 "$@"
+    fi
     exit 0 ;;
   npm|javac) exit 0 ;;
   lsof) exit 1 ;;
