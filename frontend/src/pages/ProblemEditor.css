@@ -296,21 +296,12 @@
 }
 
 /* ---------- 미리보기 모달 ---------- */
-.pe-modal {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-
-  display: grid;
-  place-items: center;
-
-  padding: 24px;
-
-  background-color: rgba(0, 0, 0, 0.6);
-}
+.pe-modal-box::backdrop { background: rgba(0, 0, 0, 0.6); }
 
 .pe-modal-box {
-  width: min(760px, 100%);
+  width: min(760px, calc(100% - 32px));
+  margin: auto;
+  color: inherit;
   max-height: 86vh;
   overflow-y: auto;
 }

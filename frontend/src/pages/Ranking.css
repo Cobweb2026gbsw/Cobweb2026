@@ -195,6 +195,10 @@
   text-align: center;
 }
 
+.rk-search-actions { display: flex; align-items: center; gap: 8px; }
+.rk-search-actions input { min-width: 0; }
+.rk-search-actions button { flex: none; }
+
 .rk-pager {
   margin-top: 24px;
 }

@@ -23,11 +23,22 @@ public class ProfileController {
     public record Edit(@Size(max=16, message="아이디는 16자 이하여야 합니다.") String username,
                        @NotNull @Size(max=300) String bio,
                        @NotNull @Size(max=255) @Pattern(regexp="|https://github\\.com/[A-Za-z0-9_-]+/?") String githubUrl) {}
-    @GetMapping("/ranking") public Object ranking(@RequestParam(defaultValue="0") int page) {
+    @GetMapping("/ranking") public Object ranking(@RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="") String q) {
+        int offset = Math.min(Math.max(page,0),10000)*30;
+        if (!q.isBlank()) {
+            return ApiResponse.success(db.queryForList("""
+                SELECT * FROM (
+                    SELECT username,bio,solved_count,submit_count,rank_type,rank_int,rank_points,
+                           row_number() OVER (ORDER BY rank_points DESC,solved_count DESC,submit_count ASC,id) AS position
+                    FROM users WHERE status='ACTIVE'
+                ) ranked WHERE strpos(lower(username),lower(?)) > 0
+                ORDER BY position LIMIT 30 OFFSET ?
+                """,q.strip(),offset));
+        }
         return ApiResponse.success(db.queryForList("""
             SELECT username,bio,solved_count,submit_count,rank_type,rank_int,rank_points FROM users
             WHERE status='ACTIVE' ORDER BY rank_points DESC,solved_count DESC,submit_count ASC,id LIMIT 30 OFFSET ?
-            """,Math.min(Math.max(page,0),10000)*30));
+            """,offset));
     }
     /** 기존 이름의 '/', '..', 유니코드를 경로 정규화 없이 그대로 조회하는 공개 별칭입니다. */
     @GetMapping("/profiles") public Object profileQuery(@RequestParam String username) {

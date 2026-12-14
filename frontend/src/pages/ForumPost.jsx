@@ -1,3 +1,4 @@
+import LoginLink from '../components/LoginLink';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -113,7 +114,7 @@ export default function ForumPost({dark,admin=false}){
       {history&&<History kind="posts" id={id} onClose={()=>setHistory(false)}/>}
       <section className="cw-card fm-comments"><h2 className="cw-card-title">댓글 <small>최대 대대댓글까지 · 수정 이력 보존</small></h2>
         <CommentList key={resource.revision+':'+post.version} postId={id} admin={admin} disabled={post.deleted} onChange={resource.reload}/>
-        {!user&&<p className="fm-login-note"><Link to="/login" state={{from:location.pathname+location.search}}>로그인</Link> 후 댓글을 작성할 수 있습니다.</p>}
+        {!user&&<p className="fm-login-note"><LoginLink to="/login" state={{from:location.pathname+location.search}}>로그인</LoginLink> 후 댓글을 작성할 수 있습니다.</p>}
       </section>
     </>}
   </div></main>;

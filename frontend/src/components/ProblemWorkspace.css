@@ -19,4 +19,11 @@
   .pd-resizable .cw-test-run-panel>.cw-test-heading,.pd-resizable .cw-test-run-panel>.cw-hint,.pd-resizable .cw-test-tabs{flex-shrink:0}
   .pd-resizable .pd-result .cw-test-scroll{flex:1;height:auto;min-height:0}
 }
+.pd-mobile-switch { display: none; }
+@media (max-width:1100px) {
+  .pd-mobile-switch { display:flex; position:sticky; top:0; z-index:3; gap:4px; padding:4px; margin-bottom:8px; border:1px solid var(--line); border-radius:8px; background:var(--card); }
+  .pd-mobile-switch button { flex:1; min-height:42px; color:var(--muted); background:transparent; border:0; border-radius:5px; cursor:pointer; font:inherit; }
+  .pd-mobile-switch button[aria-pressed="true"] { background:var(--field); color:var(--text); font-weight:700; }
+  .panel-statement .pd-resizable > .pd-side, .panel-code .pd-resizable > .pd-statement { display:none; }
+}
 @media(max-width:1100px){.pd-grid.pd-resizable{grid-template-columns:minmax(0,1fr);gap:20px}.pd-resizable>.pd-splitter{display:none}}

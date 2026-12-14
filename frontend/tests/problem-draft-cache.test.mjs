@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {draftOwner,draftContext,loadProblemDrafts,saveProblemDraft,removeProblemDraft,DRAFT_CACHE_KEY,DRAFT_TTL_MS,MAX_DRAFTS,MAX_CACHE_BYTES} from '../src/lib/problemDraftCache.js';
 
+import {markGuestDraft, returningGuestDraft, finishGuestDraftReturn} from '../src/lib/guestDraftReturn.js';
+
 class MemoryStorage{
   values=new Map();
   getItem(key){return this.values.get(key)??null;}
@@ -11,8 +13,22 @@ class MemoryStorage{
 const now=1800000000000,context='["typed public problem","FUNCTION","GENERIC_V1",null]';
 const scope=(owner='user:1',number=1000,version=context)=>({owner,number,context:version});
 let storage;
-test.beforeEach(()=>{storage=new MemoryStorage();globalThis.window={localStorage:storage};});
+test.beforeEach(()=>{storage=new MemoryStorage();globalThis.window={localStorage:storage, sessionStorage:new MemoryStorage()};});
 test.after(()=>{delete globalThis.window;});
+
+test('only the initiating tab, problem and returning account can offer a guest draft',()=>{
+  const problem={problem_number:1000,problem_title:'Hi',languages:['PYTHON']};
+  saveProblemDraft(scope('guest',1000,draftContext(problem)),'PYTHON','guest source');
+  const destination=markGuestDraft({from:'/problems/1000?from=%2Fproblems',problem,language:'PYTHON',panel:'code',codes:{PYTHON:'guest source'}});
+  const query=new URL(destination,'https://cobweb.invalid').search;
+  assert.equal(new URLSearchParams(query).get('from'),'/problems');
+  assert.equal(returningGuestDraft('',problem,'user:1'),null);
+  assert.equal(returningGuestDraft(query,{...problem,problem_number:1001},'user:1'),null);
+  assert.deepEqual(returningGuestDraft(query,problem,'user:1'),{language:'PYTHON',panel:'code',codes:{PYTHON:'guest source'}});
+  assert.equal(returningGuestDraft(query,problem,'user:2'),null);
+  finishGuestDraftReturn();
+  assert.equal(returningGuestDraft(query,problem,'user:1'),null);
+});
 
 test('only stable positive server account IDs or an explicit anonymous identity select a namespace',()=>{
   assert.equal(draftOwner({id:1,username:'alice'}),'user:1');
@@ -104,4 +120,35 @@ test('blocked storage access, quota exhaustion and invalid scopes fail closed wi
     assert.deepEqual(loadProblemDrafts(current,['PYTHON'],now),{codes:{},available:false});
     assert.deepEqual(saveProblemDraft(current,'PYTHON','code',now),{ok:false,reason:'invalid'});
   }
+});
+
+test('login snapshots reject expired, future, modified-problem and foreign-tab returns',()=>{
+  const problem={problem_number:1000,problem_title:'Hi',languages:['PYTHON']};
+  const destination=markGuestDraft({from:'/problems/1000',problem,language:'PYTHON',panel:'code',codes:{PYTHON:'snapshot'}});
+  const query=new URL(destination,'https://cobweb.invalid').search;
+  const key='cobweb.guest-draft-return.v1',raw=window.sessionStorage.getItem(key),entry=JSON.parse(raw);
+  for(const time of [Date.now()-31*60000,Date.now()+60000,'invalid']){
+    window.sessionStorage.setItem(key,JSON.stringify({...entry,time}));
+    assert.equal(returningGuestDraft(query,problem,'user:1'),null);
+  }
+  window.sessionStorage.setItem(key,raw);
+  assert.equal(returningGuestDraft(query,{...problem,problem_title:'Changed'},'user:1'),null);
+  window.sessionStorage=new MemoryStorage();
+  assert.equal(returningGuestDraft(query,problem,'user:1'),null);
+});
+
+test('a login snapshot keeps empty drafts and ignores a language removed by the server',()=>{
+  const problem={problem_number:1000,problem_title:'Hi',languages:['PYTHON','JAVA']};
+  const destination=markGuestDraft({from:'/problems/1000#code',problem,language:'JAVA',panel:'code',codes:{PYTHON:'',JAVA:'source'}});
+  const query=new URL(destination,'https://cobweb.invalid').search;
+  assert.deepEqual(returningGuestDraft(query,{...problem,languages:['PYTHON']},'user:1'),
+    {language:'PYTHON',panel:'code',codes:{PYTHON:''}});
+});
+
+test('oversized drafts and unavailable session storage cannot silently produce a successful handoff',()=>{
+  const args={from:'/problems/1000',problem:{problem_number:1000,problem_title:'Hi',languages:['PYTHON']},language:'PYTHON',panel:'code',codes:{PYTHON:'x'.repeat(65537)}};
+  assert.equal(markGuestDraft(args),null);
+  assert.equal(markGuestDraft({...args,from:'//example.com',codes:{}}),null);
+  window.sessionStorage.setItem=()=>{throw Error('quota');};
+  assert.equal(markGuestDraft({...args,codes:{PYTHON:'source'}}),null);
 });

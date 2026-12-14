@@ -73,10 +73,10 @@ test('account epoch clears all language drafts and the editor view before the ne
 
 test('contest editor uses scoped public starters and keeps separate language drafts', {timeout:5000},async()=>{
   const Page=await load('GroupContest');
-  const contest={id:3,title:'시작 코드 시험',status:'ACTIVE',startsAt:'2020-01-01T00:00:00Z',endsAt:'2035-01-01T00:00:00Z',problems:[{problemNumber:1000,problemTitle:problem.problem_title}],problemCount:1,replayAllowed:false,captureProtection:false,windowSwitchProtection:false};
+  const contest={id:3,title:'시작 코드 시험',status:'ACTIVE',startsAt:'2020-01-01T00:00:00Z',endsAt:'2035-01-01T00:00:00Z',problems:[{problemNumber:1000,problemTitle:problem.problem_title},{problemNumber:1001,problemTitle:'두 번째 문제'}],problemCount:2,replayAllowed:false,captureProtection:false,windowSwitchProtection:false};
   globalThis.__starterApi=async url=>{
     if(url==='/api/languages')return catalog;if(url==='/api/groups/7')return {permissions:['TAKE_CONTESTS']};
-    if(url.endsWith('/problems/1000'))return problem;if(url.endsWith('/me'))return {submissions:[]};return contest;
+    if(url.endsWith('/problems/1001'))return {...problem,problem_number:1001};if(url.endsWith('/problems/1000'))return problem;if(url.endsWith('/me'))return {submissions:[]};return contest;
   };
   const view=render(mount(Page,'/groups/7/contests/3','/groups/:gid/contests/:cid'));
   fireEvent.click(await view.findByRole('button',{name:'1. 시작 코드 확인'}));
@@ -85,5 +85,10 @@ test('contest editor uses scoped public starters and keeps separate language dra
   fireEvent.change(view.getByRole('combobox',{name:'제출 언어'}),{target:{value:'JAVASCRIPT'}});
   assert.equal(editorValue(view.getByRole('textbox',{name:'풀이 코드'})),starters[1].sourceCode);
   fireEvent.change(view.getByRole('combobox',{name:'제출 언어'}),{target:{value:'PYTHON'}});
-  assert.equal(editorValue(view.getByRole('textbox',{name:'풀이 코드'})),'my-python-contest-draft');
+  fireEvent.click(view.getByRole('button',{name:'2. 두 번째 문제'}));
+  await waitFor(()=>assert.equal(editorValue(view.getByRole('textbox',{name:'풀이 코드'})),starters[0].sourceCode));
+  fireEvent.change(view.getByRole('combobox',{name:'제출 언어'}),{target:{value:'JAVASCRIPT'}});
+  fireEvent.click(view.getByRole('button',{name:'1. 시작 코드 확인'}));
+  await waitFor(()=>assert.equal(editorValue(view.getByRole('textbox',{name:'풀이 코드'})),'my-python-contest-draft'));
+  assert.equal(view.getByRole('combobox',{name:'제출 언어'}).value,'PYTHON');
 });

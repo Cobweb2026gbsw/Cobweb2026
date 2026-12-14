@@ -23,6 +23,6 @@ export function oauthReturnPath() {
   try {
     const saved = JSON.parse(window.sessionStorage.getItem(storageKey));
     const age = Date.now() - saved?.time;
-    return age >= 0 && age < maxAge ? loginReturnPath(saved?.from) : null;
+    return Number.isFinite(age) && age >= 0 && age < maxAge ? loginReturnPath(saved?.from) : null;
   } catch { return null; }
 }

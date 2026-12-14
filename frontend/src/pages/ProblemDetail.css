@@ -353,3 +353,8 @@
     height: 340px;
   }
 }
+
+.pd-guest-draft { padding: 14px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); }
+.pd-guest-draft p { margin: 0 0 10px; line-height: 1.6; }
+.pd-guest-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pd-guest-draft:focus-visible, .pd-return-notice:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }

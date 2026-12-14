@@ -40,7 +40,12 @@ export default function Main({dark}) {
     if(Math.abs(x)>60&&Math.abs(x)>Math.abs(y)*1.5)carousel.select(carousel.activeIndex+(x<0?1:-1));
   }
   return <main className={`main-top home-deck ${dark?'dark':'light'}`}>
-    <section className="home-carousel" aria-label="CobWeb 소개" aria-roledescription="캐러셀"
+    <section className="home-carousel" aria-label="CobWeb 소개" aria-roledescription="캐러셀" tabIndex={0} aria-keyshortcuts="ArrowLeft ArrowRight"
+      onKeyDown={event=>{
+        if (event.altKey || event.ctrlKey || event.metaKey || !['ArrowLeft','ArrowRight'].includes(event.key)) return;
+        event.preventDefault(); event.currentTarget.focus({preventScroll:true});
+        carousel.select(carousel.activeIndex + (event.key === 'ArrowRight' ? 1 : -1));
+      }}
       onFocusCapture={()=>carousel.setFocused(true)}
       onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))carousel.setFocused(false);}}>
       <div ref={carousel.viewportRef} className="home-viewport" onPointerDown={pointerStart} onPointerUp={pointerEnd} onPointerCancel={()=>{gesture.current=null;}}>
@@ -53,7 +58,7 @@ export default function Main({dark}) {
                 <p className="home-eyebrow">{slide.eyebrow}</p>
                 {slide.id==='start'?<h1>{slide.title}</h1>:<h2>{slide.title}</h2>}
                 <p className="home-description">{slide.description}</p>
-                <div className="home-actions"><Link className="home-primary" to={slide.path}>{slide.action}<span aria-hidden="true">→</span></Link>
+                <div className="home-actions" onPointerEnter={event=>{if(event.pointerType==='mouse')carousel.setHovered(true);}} onPointerLeave={()=>carousel.setHovered(false)}><Link className="home-primary" to={slide.path}>{slide.action}<span aria-hidden="true">→</span></Link>
                   {slide.id==='start'&&<><Link to="/problems">전체 문제 탐색</Link><Link to="/steps">난이도별 문제</Link></>}
                 </div>
                 <p className="home-note">{slide.note}</p>

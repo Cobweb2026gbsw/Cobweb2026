@@ -53,6 +53,24 @@ class MvpIntegrationTest {
         ReflectionTestUtils.setField(u,"role",com.drewdrew0414.domain.user.entity.Role.valueOf(role));
         return new CustomUserDetails(u);
     }
+    @Test void rankingSearchReturnsTheGlobalPositionAcrossPages() throws Exception {
+        String name = author.getUsername();
+        String prefix = UUID.randomUUID().toString().substring(0,8);
+        db.update("""
+            INSERT INTO users(username,password,rank_points)
+            SELECT ? || n,'unused',100 FROM generate_series(1,30) n
+            """, prefix);
+        var response = get("/api/ranking?q=" + name.toUpperCase(java.util.Locale.ROOT), null);
+        assertEquals(200,response.statusCode());
+        var rows = json.readTree(response.body()).path("data");
+        assertEquals(1,rows.size());
+        assertEquals(name,rows.get(0).path("username").asText());
+        long position = rows.get(0).path("position").asLong();
+        assertTrue(position > 30);
+        var page = get("/api/ranking?page=" + (position - 1) / 30, null);
+        assertEquals(name,json.readTree(page.body()).path("data").get((int)((position-1)%30)).path("username").asText());
+    }
+
     @Test void nextQuestionHonorsChapterOrderPageBoundariesAndFilters() throws Exception {
         String topic="unit-"+UUID.randomUUID();
         db.update("INSERT INTO tags(name) VALUES(?)",topic);

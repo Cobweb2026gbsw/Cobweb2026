@@ -17,7 +17,7 @@ function SubmissionListPage({dark}){
   const query=new URLSearchParams({q,result,language});
   const filterQuery=query.toString();
   query.set('page',String(requestedPage));
-  const {data,error,loading,reload}=useApiData('/api/submissions/history?'+query);
+  const {data,error,refreshError,settled,loading,reload}=useApiData('/api/submissions/history?'+query, {keepOnReload:true});
   const [draft,setDraft]=useState(q);
   const [openSource,setOpenSource]=useState(null);
   const [exporting,setExporting]=useState(false),[exportError,setExportError]=useState('');
@@ -32,7 +32,7 @@ function SubmissionListPage({dark}){
     if(!data?.pending)return;
     const timer=setTimeout(reload,3000);
     return ()=>clearTimeout(timer);
-  },[data,reload]);
+  },[data,settled,reload]);
   const rows=data?.items??[],page=data?.page??requestedPage,totalPages=data?.totalPages??0;
   const hasFilters=Boolean(q||result||language),from=location.pathname+location.search;
   useEffect(()=>{if(!loading&&!error&&requestedPage!==page){const next=new URLSearchParams(params);next.set('page',String(page));setParams(next,{replace:true});}},[loading,error,requestedPage,page,params,setParams]);
@@ -64,6 +64,7 @@ function SubmissionListPage({dark}){
     }
   }
   return <main className={`cw-page ms-page ${dark?'dark':'light'}`}><div className="cw-wrap"><header className="cw-head"><div><p className="cw-eyebrow">MY ACTIVITY</p><h1 className="cw-title">내 제출</h1><p className="cw-desc">문제 번호나 제목으로 내 전체 일반 제출을 검색하세요. 코딩테스트 답안은 해당 코딩테스트에서 확인하세요.</p></div><button className="cw-btn" onClick={download} disabled={loading||Boolean(error)||!data?.matches||exporting}>{exporting?'CSV 준비 중…':'CSV 내보내기'}</button></header>
+    {refreshError&&<p role="status">최근 제출 상태를 갱신하지 못했어요. 마지막으로 확인한 결과를 표시합니다. <button className="cw-btn sm" onClick={reload}>다시 시도</button></p>}
     {exportError&&<p role="alert">{exportError}</p>}
     <section className="ms-stats">{[['전체 제출',data?.total],['정답 제출',data?.accepted],['대기·진행 중',data?.pending],['검색 결과',data?.matches]].map(([label,value])=><div className="cw-card ms-stat" key={label}><div><p className="ms-stat-label">{label}</p><p className="ms-stat-value"><strong>{loading||error?'—':value}</strong></p></div></div>)}</section>
     <form className="cw-card ms-filter" onSubmit={event=>{event.preventDefault();update('q',draft.trim());}}><div className="ms-filter-row"><label>문제 검색<input className="cw-input" value={draft} maxLength={200} placeholder="제목 또는 문제 번호" onChange={event=>setDraft(event.target.value)}/></label><label>결과<select className="cw-select" value={result} onChange={event=>update('result',event.target.value)}><option value="">전체</option>{Object.entries(STATUS).map(([key,s])=><option value={key} key={key}>{s.label}</option>)}</select></label><label>언어<select className="cw-select" value={language} onChange={event=>update('language',event.target.value)}><option value="">전체</option>{[...new Set([...(data?.languages??[]),...(language?[language]:[])])].map(id=><option key={id}>{id}</option>)}</select></label><button className="cw-btn primary" type="submit">검색</button><button className="cw-btn" type="button" onClick={reload} disabled={loading}>새로고침</button></div>{hasFilters&&<div className="ms-quick"><span>검색 조건 적용 중</span><button className="cw-btn sm" type="button" onClick={reset}>검색 조건 초기화</button></div>}</form>

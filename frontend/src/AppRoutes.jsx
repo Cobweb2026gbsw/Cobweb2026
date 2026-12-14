@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import Header from './components/Header';
+import {LoginReturnProvider} from './context/LoginReturnContext';
 import Footer from './components/Footer';
 import RenderErrorBoundary from './components/RenderErrorBoundary';
 import Main from './pages/Main';
@@ -147,7 +148,7 @@ function RequireAuth({ manage = false }) {
 export default function AppRoutes({ dark, setDark }) {
   const theme = { dark, setDark };
   return (
-    <Routes>
+    <LoginReturnProvider><Routes>
       <Route element={<AppShell dark={dark} />}>
         <Route path="/login" element={<Login {...theme} />} />
         <Route path="/signup" element={<Signup {...theme} />} />
@@ -210,6 +211,6 @@ export default function AppRoutes({ dark, setDark }) {
           />
         </Route>
       </Route>
-    </Routes>
+    </Routes></LoginReturnProvider>
   );
 }

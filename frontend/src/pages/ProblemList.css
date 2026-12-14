@@ -311,7 +311,14 @@
 .pl-state p { margin: 0 0 20px; line-height: 1.6; }
 @media (min-width: 761px) and (max-width: 1100px) { .pl-filter-row > :first-child { grid-column: auto; } }
 @media (max-width: 760px) {
-  .pl-page { padding-top: 24px; }
+  .pl-table-mine .pl-row-item { row-gap:4px; padding-block:10px; }
+  .pl-table-mine .pl-row-item > :first-child, .pl-table-mine .pl-row-item > :nth-child(3) { grid-row:1 / span 2; }
+  .pl-table-mine .pl-row-item > :nth-child(3) { grid-column:3; }
+  .pl-table-mine .pl-row-item > :nth-child(6) { display:block; grid-column:2; grid-row:2; font-size:12px; }
+  .pl-page { padding-top: 16px; }
+  .pl-page:not(.pl-expanded) .pl-topics, .pl-page:not(.pl-expanded) .pl-start { display: none; }
+  .pl-page .cw-desc { margin-top: 4px; }
+  .pl-page .pl-result-head { flex-direction: row; align-items: center; flex-wrap: wrap; }
   .pl-page .cw-head { margin-bottom: 20px; }
   .pl-page .cw-eyebrow { display: none; }
   .pl-filter { padding: 16px; }

@@ -71,10 +71,11 @@ test('automatic loop advances every 3 seconds and returns without exposing hidde
   assert.equal(view.container.querySelector('.home-track').style.transition,'none');
 });
 
-test('hover keeps 3-second playback and keyboard focus pauses only until focus leaves',()=>{
+test('hover over actions and keyboard focus pause playback',()=>{
   const view=render(tree()),region=view.getByRole('region',{name:'CobWeb 소개'});
-  fireEvent.mouseEnter(region);assert.equal(intervals.size,1);
-  fireEvent.mouseLeave(region);assert.equal(intervals.size,1);
+  const actions=active(view).querySelector('.home-actions');
+  const over=new Event('pointerover',{bubbles:true});Object.assign(over,{pointerType:'mouse'});fireEvent(actions,over);assert.equal(intervals.size,0);
+  fireEvent.pointerOut(actions);assert.equal(intervals.size,1);
   fireEvent.focus(view.getByRole('link',{name:'전체 문제 탐색'}));assert.equal(intervals.size,0);
   fireEvent.blur(view.getByRole('link',{name:'전체 문제 탐색'}),{relatedTarget:document.body});assert.equal(intervals.size,1);
   tick();

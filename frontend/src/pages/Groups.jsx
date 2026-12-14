@@ -1,3 +1,4 @@
+import LoginLink from '../components/LoginLink';
 import {useEffect, useRef, useState} from 'react';
 import {Link, useLocation, useNavigate, useSearchParams} from 'react-router-dom';
 import {useAuth} from '../context/AuthContext';
@@ -98,7 +99,7 @@ function GroupBrowser({dark}) {
   function viewMine() {setPreview(null); setCreateOpen(false); changeTab('mine', true);}
   function groupAction(group, inPreview = false) {
     if (mineIds.has(group.id)) return <Link to={groupDetailUrl(group.id, from)} onClick={rememberPosition} className="cw-btn sm">그룹 열기</Link>;
-    if (!user) return <Link to="/login" state={{from}} className="cw-btn sm">로그인 후 가입</Link>;
+    if (!user) return <LoginLink to="/login" state={{from}} className="cw-btn sm">로그인 후 가입</LoginLink>;
     const full = group.systemGroup !== true && ordinaryCount >= 3;
     const reason = !mineReady ? mineLoading ? '가입 현황을 확인하고 있어요.' : '가입 현황을 불러오지 못했어요.' : full ? '일반 그룹은 최대 3개까지 가입할 수 있어요.' : '';
     const reasonId = `gp-join-reason-${group.id}-${inPreview ? 'preview' : 'list'}`;
@@ -138,7 +139,7 @@ function GroupBrowser({dark}) {
       </>}
     </section>
     <section id="gp-panel-mine" role="tabpanel" aria-labelledby="gp-tab-mine" hidden={tab !== 'mine'} tabIndex={0}>
-      {tab === 'mine' && (!user ? <div className="gp-empty"><h2>내 그룹을 확인해 보세요</h2><p>로그인하면 가입한 그룹을 한곳에서 볼 수 있어요.</p><Link className="cw-btn" to="/login">로그인</Link></div> : mineLoading ? <div className="gp-empty" role="status"><p>내 그룹을 불러오는 중입니다.</p></div> : mineReady && !mine.length ? <div className="gp-empty" role="status"><h2>아직 가입한 그룹이 없어요</h2><p>관심 있는 그룹을 찾아 함께 시작해 보세요.</p><button className="cw-btn" onClick={() => changeTab('explore', true)}>그룹 탐색하기</button></div> : mineReady && <div className="gp-group-list">{mine.map(group => <GroupRow key={group.id} group={group} showRole activityUrl={groupDetailUrl(group.id, from)} onActivity={rememberPosition}><Link to={groupDetailUrl(group.id, from)} onClick={rememberPosition} className="cw-btn sm">그룹 열기</Link></GroupRow>)}</div>)}
+      {tab === 'mine' && (!user ? <div className="gp-empty"><h2>내 그룹을 확인해 보세요</h2><p>로그인하면 가입한 그룹을 한곳에서 볼 수 있어요.</p><LoginLink className="cw-btn" to="/login" state={{from}}>로그인</LoginLink></div> : mineLoading ? <div className="gp-empty" role="status"><p>내 그룹을 불러오는 중입니다.</p></div> : mineReady && !mine.length ? <div className="gp-empty" role="status"><h2>아직 가입한 그룹이 없어요</h2><p>관심 있는 그룹을 찾아 함께 시작해 보세요.</p><button className="cw-btn" onClick={() => changeTab('explore', true)}>그룹 탐색하기</button></div> : mineReady && <div className="gp-group-list">{mine.map(group => <GroupRow key={group.id} group={group} showRole activityUrl={groupDetailUrl(group.id, from)} onActivity={rememberPosition}><Link to={groupDetailUrl(group.id, from)} onClick={rememberPosition} className="cw-btn sm">그룹 열기</Link></GroupRow>)}</div>)}
     </section>
     {preview && <GroupDialog title={preview.groupName} titleId="gp-preview-title" closeLabel="그룹 미리보기 닫기" onClose={() => setPreview(null)}>
       <p className="gp-preview-meta">{preview.memberCount}명 참여</p>
@@ -147,7 +148,7 @@ function GroupBrowser({dark}) {
       {actionError && <p className="gp-error" role="alert">{actionError}</p>}
       <div className="gp-dialog-actions"><button className="cw-btn" onClick={() => setPreview(null)}>닫기</button>{groupAction(preview, true)}</div>
     </GroupDialog>}
-    {createOpen && <CreateGroupDialog user={user} form={form} setForm={setForm} canCreate={canCreate} quota={quota} mineReady={mineReady} mineLoading={mineLoading} ordinaryCount={ordinaryCount} onRetry={retry} onViewMine={viewMine} busy={busy} error={actionError} onClose={() => setCreateOpen(false)} onSubmit={event => {event.preventDefault(); if (canCreate && form.name.trim()) mutate('/api/groups', {name: form.name.trim(), description: form.description.trim()});}} />}
+    {createOpen && <CreateGroupDialog from={from} user={user} form={form} setForm={setForm} canCreate={canCreate} quota={quota} mineReady={mineReady} mineLoading={mineLoading} ordinaryCount={ordinaryCount} onRetry={retry} onViewMine={viewMine} busy={busy} error={actionError} onClose={() => setCreateOpen(false)} onSubmit={event => {event.preventDefault(); if (canCreate && form.name.trim()) mutate('/api/groups', {name: form.name.trim(), description: form.description.trim()});}} />}
   </div></main>;
 }
 
@@ -188,12 +189,12 @@ function GroupDialog({title, titleId, closeLabel, onClose, children, focusInput 
   </dialog>;
 }
 
-function CreateGroupDialog({user, form, setForm, canCreate, quota, mineReady, mineLoading, ordinaryCount, onRetry, onViewMine, busy, error, onClose, onSubmit}) {
+function CreateGroupDialog({from, user, form, setForm, canCreate, quota, mineReady, mineLoading, ordinaryCount, onRetry, onViewMine, busy, error, onClose, onSubmit}) {
   const remaining = Math.max(0, 50 - Number(user?.solved_count || 0));
   return <GroupDialog title="그룹 만들기" titleId="gp-create-title" closeLabel="그룹 만들기 닫기" onClose={onClose} focusInput>
     <p className="gp-dialog-desc">함께 공부할 그룹의 이름과 소개를 적어 주세요.</p>
     <div className="gp-create-conditions"><h3>그룹 생성 조건</h3><p>해결한 문제 50개 이상 · 일반 그룹 참여 3개 미만</p><p>소유 그룹도 참여 수에 포함되며, 기본 그룹은 이 제한에서 제외됩니다.</p>{user && <p className="gp-create-progress">내 현황 · 해결 {Number(user.solved_count || 0)}개 · {quota}</p>}</div>
-    {!user ? <div className="gp-dialog-guest"><p>로그인 후 그룹을 만들 수 있어요.</p><Link className="cw-btn primary" to="/login">로그인</Link></div> : <form className="gp-create-form" onSubmit={onSubmit}>
+    {!user ? <div className="gp-dialog-guest"><p>로그인 후 그룹을 만들 수 있어요.</p><LoginLink className="cw-btn primary" to="/login" state={{from}}>로그인</LoginLink></div> : <form className="gp-create-form" onSubmit={onSubmit}>
       <label className="cw-label" htmlFor="group-name">그룹 이름 <span className="gp-field-hint">필수 · 최대 16자</span></label><input id="group-name" className="cw-input" required maxLength={16} value={form.name} placeholder="그룹 이름을 입력해 주세요" onChange={event => setForm(value => ({...value, name: event.target.value}))} />
       <label className="cw-label" htmlFor="group-description">소개 <span className="gp-field-hint">선택</span></label><textarea id="group-description" className="cw-textarea" maxLength={1000} value={form.description} placeholder="어떤 문제를 함께 풀고 싶은가요?" onChange={event => setForm(value => ({...value, description: event.target.value}))} />
       {error && <p className="gp-error" role="alert">{error}</p>}

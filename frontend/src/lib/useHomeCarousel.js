@@ -5,11 +5,11 @@ export const HOME_SLIDE_INTERVAL=3000;
 
 export default function useHomeCarousel(count) {
   const [frame,setFrame]=useState({position:0,animated:false});
-  const [focused,setFocused]=useState(false);
+  const [focused,setFocused]=useState(false), [hovered,setHovered]=useState(false);
   const [reducedMotion,setReducedMotion]=useState(()=>window.matchMedia?.(MOTION_QUERY).matches??false);
   const [visible,setVisible]=useState(()=>document.visibilityState!=='hidden'),[inView,setInView]=useState(true);
   const viewportRef=useRef(null);
-  const activeIndex=frame.position%count,playing=!reducedMotion&&!focused&&visible&&inView;
+  const activeIndex=frame.position%count,playing=!reducedMotion&&!focused&&!hovered&&visible&&inView;
   useEffect(()=>{
     const media=window.matchMedia?.(MOTION_QUERY);
     const motion=event=>setReducedMotion(event.matches);
@@ -42,5 +42,5 @@ export default function useHomeCarousel(count) {
   function select(index) {
     setFrame({position:((index%count)+count)%count,animated:true});
   }
-  return {frame,activeIndex,playing,reducedMotion,viewportRef,setFocused,select,finish};
+  return {frame,activeIndex,playing,reducedMotion,viewportRef,setFocused,setHovered,select,finish};
 }

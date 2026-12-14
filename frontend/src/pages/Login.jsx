@@ -64,7 +64,7 @@ export default function Login({ dark, setDark }) {
   const from = loginReturnPath(location.state?.from) || (oauthNotice ? oauthReturnPath() : null);
   const returnState = from ? {from} : null;
   const destination = from || "/dashboard";
-  useEffect(() => { if (user && !authLoading) navigate(destination, { replace: true }); }, [user, authLoading, destination, navigate]);
+  useEffect(() => { if (user && !authLoading) { rememberOAuthReturn(null); navigate(destination, { replace: true }); } }, [user, authLoading, destination, navigate]);
   const next = () => {
     if (authLoading || busy) return;
     if (!username.trim()) { setError('아이디를 입력해 주세요.'); inputs.current.username?.focus(); return; }
@@ -80,7 +80,7 @@ export default function Login({ dark, setDark }) {
     setBusy(true); setError("");
     try {
       const authenticated = await login({ username: username.trim(), password, rememberMe });
-      if (authenticated && active.current) { setPassword(""); navigate(destination, { replace: true }); }
+      if (authenticated && active.current) { setPassword(""); rememberOAuthReturn(null); navigate(destination, { replace: true }); }
     } catch (failure) { if (active.current && !isStale(failure)) setError(failure.message); }
     finally { if (active.current) setBusy(false); }
   };

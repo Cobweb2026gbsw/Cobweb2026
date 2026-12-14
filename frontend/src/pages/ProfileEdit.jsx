@@ -27,6 +27,7 @@ export default function ProfileEdit({ dark }) {
   const githubTrim = github.trim();
   const githubError = githubTrim && !GITHUB_PATTERN.test(githubTrim) ? "https://github.com/아이디 형식으로 입력해 주세요." : "";
   const dirty = initial && (nameChanged && newName !== initial.username || bio !== (initial.bio || "") || githubTrim !== (initial.github_url || ""));
+  const canLeave = () => !dirty || window.confirm("저장하지 않은 변경을 버릴까요?");
   const submit = async event => {
     event.preventDefault(); if (!initial || !dirty || nameError || githubError || saving) return;
     const session = getSessionEpoch(); setSaving(true); setError("");
@@ -49,7 +50,7 @@ export default function ProfileEdit({ dark }) {
       <div className="pr-field"><label className="cw-label" htmlFor="pr-username">아이디 (이름)</label><input id="pr-username" className="cw-input" autoComplete="username" maxLength={16} required value={username} onChange={event => setUsername(event.target.value)} aria-invalid={!!nameError} aria-describedby="pr-username-help" /><p id="pr-username-help" className="cw-hint">{nameError || "프로필에 표시할 이름입니다. 아이디로 로그인할 때도 이 이름을 사용합니다."}</p></div>
       <div className="pr-field"><label className="cw-label" htmlFor="pr-bio">소개</label><textarea id="pr-bio" className="cw-textarea" maxLength={BIO_MAX} value={bio} onChange={event => setBio(event.target.value)} /><p className="cw-hint pr-count">{bio.length} / {BIO_MAX}</p></div>
       <div className="pr-field"><label className="cw-label" htmlFor="pr-github">GitHub URL</label><input id="pr-github" className="cw-input" maxLength={255} value={github} onChange={event => setGithub(event.target.value)} aria-invalid={!!githubError} /><p className="cw-hint pr-err">{githubError || "비워 두면 프로필에 표시하지 않습니다."}</p></div>
-      <div className="pr-actions"><button type="button" className="cw-btn" onClick={() => { if (!dirty || window.confirm("저장하지 않은 변경을 버릴까요?")) navigate("/me"); }}>취소</button><button className="cw-btn primary" type="submit" disabled={!dirty || !!nameError || !!githubError || saving}><Icon name="save" /> {saving ? "저장 중…" : "저장"}</button></div>
-    </form>}<p className="pr-back"><Link to="/me">내 프로필로 돌아가기</Link></p>
+      <div className="pr-actions"><button type="button" className="cw-btn" onClick={() => { if (canLeave()) navigate("/me"); }}>취소</button><button className="cw-btn primary" type="submit" disabled={!dirty || !!nameError || !!githubError || saving}><Icon name="save" /> {saving ? "저장 중…" : "저장"}</button></div>
+    </form>}<p className="pr-back"><Link to="/me" onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && !canLeave()) event.preventDefault(); }}>내 프로필로 돌아가기</Link></p>
   </div></main>;
 }

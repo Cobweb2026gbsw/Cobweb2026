@@ -43,5 +43,6 @@ export default function useProblemDrafts({problem,number,user,loading,epoch}){
     delete work.codes[language];const removed=removeProblemDraft(scope,language);
     setState(previous=>({...previous,key,codes:{...(previous.key===key?previous.codes:{}),[language]:code},status:removed?'reset':'storage'}));
   }
-  return {codes:state.key===key?state.codes:{},status:state.key===key?state.status:'idle',change,reset,enabled:Boolean(scope)};
+  return {codes:state.key===key?state.codes:{},status:state.key===key?state.status:'idle',change,reset,enabled:Boolean(scope),ready:Boolean(scope)&&state.key===key,
+    flush:()=>pending.current?.flush()};
 }

@@ -44,6 +44,7 @@ function ContestView({ gid, cid, dark }) {
   const [now, setNow] = useState(Date.now()),
     [error, setError] = useState(''),
     [mineReload, setMineReload] = useState(0);
+  const drafts = useRef(new Map());
   const staffAllowed = contest?.canManage || contest?.canViewResults;
   const tab = staffAllowed && search.get('tab') === 'staff' ? 'staff' : 'problems';
   const selected =
@@ -222,6 +223,12 @@ function ContestView({ gid, cid, dark }) {
   const tone = CONTEST_STATUS[contest?.status];
   const issueQuery = 'groupId=' + encodeURIComponent(gid) + '&contestId=' + encodeURIComponent(cid);
   const atDeadline = contest?.status === 'ACTIVE' && now >= Date.parse(contest.endsAt);
+  useEffect(() => {
+    const available = new Set(contest?.problems?.map(item => item.problemNumber));
+    for (const number of drafts.current.keys()) {
+      if (!canTake || contest?.status !== 'ACTIVE' || !available.has(number)) drafts.current.delete(number);
+    }
+  }, [contest, canTake]);
   return (
     <main
       ref={examRoot}
@@ -368,6 +375,7 @@ function ContestView({ gid, cid, dark }) {
                         key={`${selected}:${questionAccessKey(contest)}:${canTake}`}
                         dark={dark}
                         issueQuery={issueQuery}
+                        drafts={contest.status === 'ACTIVE' && canTake ? drafts.current : null}
                         base={base}
                         number={selected}
                         contest={contest}
@@ -469,7 +477,7 @@ function ContestIssueLink({ to, children }) {
     </Link>
   );
 }
-function ContestQuestion({ base, number, contest, clockOffset, canTake, onSubmitted, issueQuery, dark }) {
+function ContestQuestion({ drafts, base, number, contest, clockOffset, canTake, onSubmitted, issueQuery, dark }) {
   const [problem, setProblem] = useState(null),
     [languages, setLanguages] = useState([]),
     [language, setLanguage] = useState(''),
@@ -507,7 +515,9 @@ function ContestQuestion({ base, number, contest, clockOffset, canTake, onSubmit
         if (controller.signal.aborted) return;
         setProblem(value);
         setLanguages(catalog);
-        setLanguage(preferredLanguage(value.languages || []));
+        const draft = drafts?.get(number);
+        setCodes(draft?.codes || {});
+        setLanguage(preferredLanguage(value.languages || [], draft?.language));
       })
       .catch((failure) => {
         if (!controller.signal.aborted && !failure.stale) setError(failure.message);
@@ -542,7 +552,11 @@ function ContestQuestion({ base, number, contest, clockOffset, canTake, onSubmit
   const code = Object.prototype.hasOwnProperty.call(codes, language)
     ? codes[language]
     : starterCode(problem, language);
-  const setCode = (value) => setCodes((previous) => ({ ...previous, [language]: value }));
+  const setCode = (value) => {
+    const updated = { ...codes, [language]: value };
+    drafts?.set(number, { language, codes: updated });
+    setCodes(updated);
+  };
   const open =
     contest.status === 'ACTIVE' && Date.now() + clockOffset < new Date(contest.endsAt).getTime() && canTake;
   accessWindow.current = { status: contest.status, endsAt: contest.endsAt, canTake };
@@ -609,12 +623,13 @@ function ContestQuestion({ base, number, contest, clockOffset, canTake, onSubmit
               }
             }}
           >
-            <label className="cw-label">
+            <div className="gc-answer-toolbar"><label className="cw-label">
               제출 언어
               <select
                 className="cw-select"
                 value={language}
                 onChange={(event) => {
+                  drafts?.set(number, { language: event.target.value, codes });
                   setLanguage(event.target.value);
                   rememberLanguage(event.target.value);
                 }}
@@ -627,6 +642,10 @@ function ContestQuestion({ base, number, contest, clockOffset, canTake, onSubmit
                 ))}
               </select>
             </label>
+            <button className="cw-btn primary" disabled={!open || busy || !code.trim()}>
+              시험 답안 제출
+            </button>
+            </div>
             <CodeEditor
               value={code}
               onChange={setCode}
@@ -637,9 +656,6 @@ function ContestQuestion({ base, number, contest, clockOffset, canTake, onSubmit
               required
               disabled={!open || busy}
             />
-            <button className="cw-btn primary" disabled={!open || busy || !code.trim()}>
-              시험 답안 제출
-            </button>
             <p className="gp-muted">종료된 시험은 다시 보기가 허용되어도 제출할 수 없습니다.</p>
             {result && (
               <p role="status" className="gc-result">

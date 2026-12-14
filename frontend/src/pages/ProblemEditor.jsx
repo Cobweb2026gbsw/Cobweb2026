@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {Link,useLocation,useNavigate,useParams,useSearchParams} from 'react-router-dom';
 import {useAuth} from '../context/AuthContext';
 import {api} from '../lib/api';
@@ -10,6 +10,23 @@ import ProblemStatement from '../components/ProblemStatement';
 import FunctionSignatureEditor from '../components/FunctionSignatureEditor';
 import './common.css';
 import './ProblemEditor.css';
+
+function ProblemPreview({form, onClose}) {
+  const dialog = useRef(null);
+  useEffect(() => {
+    const element = dialog.current, opener = document.activeElement;
+    element.showModal();
+    return () => {
+      element.close();
+      if (opener?.isConnected) opener.focus();
+    };
+  }, []);
+  return <dialog ref={dialog} className="pe-modal-box cw-card" aria-label="문제 미리보기"
+    onCancel={event=>{event.preventDefault();onClose();}}>
+    <button type="button" className="cw-btn" onClick={onClose}>미리보기 닫기</button>
+    <h2>{form.title}</h2><ProblemStatement problem={form}/>
+  </dialog>;
+}
 
 function Field({label,children}){return <label className="pe-field"><span className="cw-label">{label}</span>{children}</label>;}
 // 새 FUNCTION 작성은 현재 서버의 고정 ABI입니다. 편집으로 가져온 레거시
@@ -33,7 +50,22 @@ function EditorPage({dark,mode='new'}){
   const languageHelp=(language,executionMode)=>baseLanguageHelp(language,executionMode,{...form,functionAbi:form.functionSignature?'GENERIC_V1':form.functionAbi});
   const canEdit=!isEdit||Boolean(metadata?.canEdit),canReview=canEdit&&(!isEdit||['DRAFT','REJECTED'].includes(metadata?.status));
   const set=key=>e=>setForm(f=>({...f,[key]:e.target.value}));
-  function changeMode(value){const ids=(catalog.data||[]).filter(l=>l.modes.includes(value)).map(l=>l.id);setForm(f=>{const next={...f,executionMode:value,functionSignature:null,functionAbi:value==='FUNCTION'?'CHAIN_LASER_V1':null};return {...next,languages:ids,referenceSolutions:f.referenceSolutions.filter(r=>ids.includes(r.language)),starterCodes:f.starterCodes.filter(r=>ids.includes(r.language)).map(row=>({...row,sourceCode:row.sourceCode===authorDefaultStarter(f,row.language)?authorDefaultStarter(next,row.language):row.sourceCode})),tests:value==='FUNCTION'?[]:f.tests};});}
+  const modeDrafts = useRef(new Map());
+  function changeMode(executionMode) {
+    const {functionSignature, functionAbi, languages, referenceSolutions, starterCodes, tests} = form;
+    modeDrafts.current.set(form.executionMode, {functionSignature, functionAbi, languages, referenceSolutions, starterCodes, tests});
+    const cached = modeDrafts.current.get(executionMode);
+    if (cached) {
+      setForm({...form, ...cached, executionMode});
+      return;
+    }
+    const ids = (catalog.data || []).filter(item => item.modes.includes(executionMode)).map(item => item.id);
+    const next = {...form, executionMode, functionSignature:null, functionAbi:executionMode === 'FUNCTION' ? 'CHAIN_LASER_V1' : null};
+    setForm({...next, languages:ids, referenceSolutions:referenceSolutions.filter(row => ids.includes(row.language)),
+      starterCodes:starterCodes.filter(row => ids.includes(row.language)).map(row => ({
+        ...row, sourceCode:row.sourceCode === authorDefaultStarter(form,row.language) ? authorDefaultStarter(next,row.language) : row.sourceCode
+      })), tests:executionMode === 'FUNCTION' ? [] : tests});
+  }
   const changeItem=(key,index,field,value)=>setForm(f=>({...f,[key]:f[key].map((row,i)=>i===index?{...row,[field]:value}:row)}));
   const remove=(key,index)=>setForm(f=>({...f,[key]:f[key].filter((_,i)=>i!==index)}));
   function addSolution(){const language=allowed.find(l=>form.languages.includes(l.id)&&!form.referenceSolutions.some(r=>r.language===l.id));if(language)setForm(f=>({...f,referenceSolutions:[...f.referenceSolutions,{language:language.id,fileName:FILE_NAMES[language.id],sourceCode:''}]}));}
@@ -64,7 +96,7 @@ function EditorPage({dark,mode='new'}){
     <section className="cw-card pe-section"><div className="pe-section-head"><h2 className="cw-card-title">정답 코드 <small>{form.referenceSolutions.length}/{catalog.data?.length||17}</small></h2><button type="button" className="cw-btn sm" disabled={!allowed.some(l=>form.languages.includes(l.id)&&!form.referenceSolutions.some(r=>r.language===l.id))} onClick={addSolution}>정답 코드 추가</button></div><p className="cw-hint">언어당 한 개, 각각 UTF-8 64 KiB 이하. 파일 첨부는 내용만 전송하며 경로를 보내지 않습니다.</p><div className="cw-stack">{form.referenceSolutions.map((solution,index)=><div className="pe-example" key={index}><div className="pe-example-head"><strong>정답 코드 {index+1}</strong><button type="button" className="cw-btn danger sm" onClick={()=>remove('referenceSolutions',index)}>삭제</button></div><div className="cw-form-grid"><Field label="언어"><select className="cw-select" value={solution.language} onChange={e=>{const lang=e.target.value;changeItem('referenceSolutions',index,'language',lang);changeItem('referenceSolutions',index,'fileName',FILE_NAMES[lang]);}}>{allowed.filter(l=>form.languages.includes(l.id)).map(l=><option key={l.id} value={l.id}>{l.label}</option>)}</select></Field><Field label="파일명"><input className="cw-input" value={solution.fileName} onChange={e=>changeItem('referenceSolutions',index,'fileName',e.target.value)}/></Field></div><p className="cw-hint">{languageHelp(solution.language,form.executionMode)}</p><CodeEditor key={solution.language} aria-label={`정답 코드 ${index+1}`} value={solution.sourceCode} onChange={value=>changeItem('referenceSolutions',index,'sourceCode',value)} language={solution.language} fileName={solution.fileName} disabled={!canEdit||busy} rows={10}/><Field label="정답 코드 파일 첨부"><input type="file" accept="text/*,.py,.c,.cpp,.java,.js,.ts,.cs,.go,.rs,.kt,.rb,.sql,.ll,.pas,.pp,.php,.dart,.umm" onChange={e=>upload(index,e)}/></Field></div>)}</div></section>
     <section className="cw-card pe-section"><h2 className="cw-card-title">분류와 출처</h2><Field label="태그 (쉼표로 구분, 최대 10개)"><input className="cw-input" value={tagText} onChange={e=>setTagText(e.target.value)}/></Field><div className="cw-form-grid"><Field label="출처 이름"><input className="cw-input" value={form.sourceName} onChange={set('sourceName')}/></Field><Field label="출처 URL (HTTP 또는 HTTPS)"><input className="cw-input" value={form.sourceUrl} onChange={set('sourceUrl')}/></Field></div></section></fieldset>
     <footer className="pe-footer"><p className="pe-missing">초안 저장은 서버에 반영됩니다. 비공개 테스트와 정답 코드를 기기에 자동 저장하지 않습니다.</p><div className="pe-footer-actions"><button className="cw-btn" disabled={busy} onClick={()=>setPreview(true)}>미리보기</button><button className="cw-btn" disabled={!canEdit||busy||catalog.loading} onClick={()=>save(false)}>{busy?'저장 중…':'초안 저장'}</button><button className="cw-btn primary" disabled={!canReview||busy||catalog.loading} onClick={()=>save(true)}>저장 및 검수 요청</button></div></footer></>}
-    {preview&&<div className="pe-modal" role="dialog" aria-modal="true" aria-label="문제 미리보기"><div className="pe-modal-box cw-card"><button autoFocus type="button" className="cw-btn" onClick={()=>setPreview(false)}>미리보기 닫기</button><h2>{form.title}</h2><ProblemStatement problem={form}/></div></div>}
+    {preview&&<ProblemPreview form={form} onClose={()=>setPreview(false)}/>}
   </div></main>;
 }
 export default function ProblemEditor(props){const {id}=useParams(),{epoch}=useAuth(),location=useLocation();return <EditorPage key={`${id||'new'}:${epoch}:${props.mode||'new'}:${location.key}`} {...props}/>;}

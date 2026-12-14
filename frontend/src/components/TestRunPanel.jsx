@@ -79,7 +79,7 @@ function CaseValues({ problem, test, showActual = false }) {
   </dl>;
 }
 
-export default function TestRunPanel({ problem, number, language, code, disabled = false, renderSubmitAction, submissionResult, renderLayout }) {
+export default function TestRunPanel({ problem, number, language, code, disabled = false, onLoginRequired, renderSubmitAction, submissionResult, renderLayout }) {
   const { user, epoch, loading } = useAuth();
   const publicCases = useMemo(() => publicExamples(problem), [problem]);
   const owner = user?.id ?? user?.username ?? null;
@@ -160,7 +160,10 @@ export default function TestRunPanel({ problem, number, language, code, disabled
     const snapshot = { ...scope.current, cases: isPrivate ? [] : publicCases };
     try {
       if (loading) throw new RequestError('로그인 정보를 확인 중입니다. 잠시 후 다시 시도해주세요.');
-      if (!user) throw new RequestError('테스트를 실행하려면 로그인해주세요.');
+      if (!user) {
+        if (onLoginRequired) { onLoginRequired(); return; }
+        throw new RequestError('테스트를 실행하려면 로그인해주세요.');
+      }
       if (!Number.isSafeInteger(Number(number)) || Number(number) <= 0) throw new RequestError('문제 번호를 확인해주세요.');
       if (!language || !problem?.languages?.includes(language)) throw new RequestError('문제에서 허용한 언어를 선택하세요.');
       if (typeof code !== 'string' || !code.trim()) throw new RequestError('풀이 코드를 입력하세요.');

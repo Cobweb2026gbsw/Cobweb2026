@@ -19,7 +19,7 @@ export function useResource(path) {
     api(path, 'GET', null, { signal: controller.signal }).then(data => {
       if (active) setState({ data, loading: false, error: '' });
     }).catch(error => {
-      if (active && !error.stale && error.name !== 'AbortError') setState({ data: null, loading: false, error: error.message });
+      if (active && !error.stale && error.name !== 'AbortError') setState({ data: null, loading: false, error: error.message, status: error.status });
     });
     return () => { active = false; controller.abort(); };
   }, [path, epoch, revision]);

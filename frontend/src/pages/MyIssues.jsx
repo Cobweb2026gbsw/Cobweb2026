@@ -1,3 +1,4 @@
+import LoginLink from '../components/LoginLink';
 import {useState} from 'react';
 import {Link,useLocation,useSearchParams} from 'react-router-dom';
 import {useAuth} from '../context/AuthContext';
@@ -46,7 +47,7 @@ function Issues({dark,params}){
   }
   return <main className={'cw-page moderation-page '+(dark?'dark':'light')}><div className="cw-wrap">
     <header className="cw-head"><h1>{scope.has('contestId')?'시험 문제 신고·이의제기':'문제 신고·채점 이의제기'}</h1><IssueReturn params={params} scope={scope}/></header>
-    {loading?<p>불러오는 중…</p>:!user?<Link className="cw-btn" to="/login">로그인</Link>:<>
+    {loading?<p>불러오는 중…</p>:!user?<LoginLink className="cw-btn" to="/login">로그인</LoginLink>:<>
       <form className="cw-card ops-form" onSubmit={send}><h2>새 접수</h2><div className="ops-fields">
         <label>분류<select className="cw-select" value={category} onChange={e=>setCategory(e.target.value)}>{Object.entries(categoryLabel).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
         <label>문제 번호<input className="cw-input" type="number" min="1" required value={problem} onChange={e=>setProblem(e.target.value)}/></label>
