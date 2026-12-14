@@ -13,14 +13,26 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const React = require('react'), {render, waitFor, cleanup, act, fireEvent} = require('@testing-library/react');
 const {MemoryRouter, Routes, Route} = require('react-router-dom');
 const bundle = await build({
-  stdin: {contents: "export {default as Profile} from './src/pages/Profile.jsx'; export {default as ProfileEdit} from './src/pages/ProfileEdit.jsx'; export {default as Ranking} from './src/pages/Ranking.jsx'; export {AuthProvider} from './src/context/AuthContext.jsx'; export {beginSession} from './src/lib/api.js';", resolveDir: process.cwd(), sourcefile: 'profile-test.jsx'},
+  stdin: {contents: "export {default as Profile} from './src/pages/Profile.jsx'; export {default as ProfileEdit} from './src/pages/ProfileEdit.jsx'; export {default as Ranking} from './src/pages/Ranking.jsx'; export {AuthProvider, useAuth} from './src/context/AuthContext.jsx'; export {beginSession} from './src/lib/api.js';", resolveDir: process.cwd(), sourcefile: 'profile-test.jsx'},
   bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external', jsx: 'automatic', loader: {'.css': 'empty'},
 });
 const module = {exports: {}};
 new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(require, module, module.exports);
-const {Profile, ProfileEdit, Ranking, AuthProvider, beginSession} = module.exports;
+const {Profile, ProfileEdit, Ranking, AuthProvider, useAuth, beginSession} = module.exports;
 const response = (data, status = 200) => new Response(JSON.stringify({success: status < 400, data}), {status});
 const profile = username => ({username, bio: '', github_url: '', rank_type: 'INITIATE', rank_int: 5, rank_points: 30, next_rank_points: 100, solved_count: 0, submit_count: 0, solvedProblems: [], topLanguages: []});
+
+// /me routes wait for AuthProvider in AppRoutes.RequireAuth. Keep that boundary
+// here so an anonymous profile response cannot be mistaken for the ready form.
+function Authenticated({children}) {
+  const {user, loading} = useAuth();
+  return !loading && user ? children : null;
+}
+
+test.afterEach(async () => {
+  cleanup();
+  await act(async () => {await new Promise(resolve => setImmediate(resolve));});
+});
 
 function mount(Page, path, pattern) {
   beginSession(null);
@@ -42,7 +54,6 @@ for (const username of ['..', 'a/b', '기존사용자']) {
     await view.findByRole('heading', {name: username, exact: true});
     assert.equal(calls.length, 1);
     assert.ok(view.getByText('다음 승급까지 70점'));
-    cleanup();
   });
 }
 
@@ -55,7 +66,6 @@ test('legacy single-segment Profile screen uses the safe query API alias', async
   const view = mount(Profile, '/users/plain-user', '/users/:nickname');
   await view.findByRole('heading', {name: 'plain-user', exact: true});
   assert.ok(view.getByText('공개 문제를 풀면 사용한 언어가 표시됩니다.'));
-  cleanup();
 });
 
 test('public profile shows language labels and solved counts in ranked order', async () => {
@@ -72,7 +82,6 @@ test('public profile shows language labels and solved counts in ranked order', a
   const section = await view.findByRole('region', {name: '자주 쓴 언어'});
   assert.deepEqual([...section.querySelectorAll('ol > li')].map(row => row.textContent),
     ['C++ 12문제', 'Python 8문제', 'C# 2문제']);
-  cleanup();
 });
 
 test('profile edit saves the chosen login name and displays it on my profile', async () => {
@@ -93,9 +102,9 @@ test('profile edit saves the chosen login name and displays it on my profile', a
     return response({...profile(username), id:'73', topLanguages: [{language:'JAVA', label:'Java', solved_count:1}]});
   };
   const view = render(React.createElement(MemoryRouter, {initialEntries:['/me/edit']},
-    React.createElement(AuthProvider, null, React.createElement(Routes, null,
+    React.createElement(AuthProvider, null, React.createElement(Authenticated, null, React.createElement(Routes, null,
       React.createElement(Route, {path:'/me/edit', element:React.createElement(ProfileEdit)}),
-      React.createElement(Route, {path:'/me', element:React.createElement(Profile,{isMe:true})})))));
+      React.createElement(Route, {path:'/me', element:React.createElement(Profile,{isMe:true})}))))));
   const input = await view.findByDisplayValue('이전이름');
   fireEvent.change(input, {target:{value:'   '}});
   assert.equal(view.getByRole('button', {name:'저장',exact:true}).disabled, true);
@@ -104,7 +113,6 @@ test('profile edit saves the chosen login name and displays it on my profile', a
   await view.findByRole('heading', {name:'새이름',exact:true});
   assert.equal(view.getByRole('listitem').textContent, 'Java 1문제');
   assert.deepEqual(writes, [{username:'새이름',bio:'',githubUrl:''}]);
-  cleanup();
 });
 
 test('Ranking top cards and result rows preserve every public profile name in query links', async () => {
@@ -119,10 +127,9 @@ test('Ranking top cards and result rows preserve every public profile name in qu
   assert.equal(view.getAllByText('30점').length,3);
   for (const username of usernames)
     assert.equal(view.getAllByRole('link').filter(link => link.getAttribute('href') === profileHref(username)).length, 2);
-  cleanup();
 });
 
-test.after(async () => {cleanup(); await act(async () => {await new Promise(resolve => setImmediate(resolve));}); dom.window.close();});
+test.after(() => dom.window.close());
 
 test('the profile return button restores the ranking page and global username search and position', async () => {
   const calls = [];
@@ -160,7 +167,6 @@ test('the profile return button restores the ranking page and global username se
   assert.equal(rankingReturnPath('/ranking/../terms'), null);
   assert.equal(view.queryByText('bob'),null);
   assert.equal(calls.filter(path=>path.endsWith('page=0&q=ali')).length, 2);
-  cleanup();
 });
 
 test('ranking can go to the previous page after a failed request', async () => {
@@ -179,5 +185,4 @@ test('ranking can go to the previous page after a failed request', async () => {
   assert.ok(view.getByText('1 페이지'));
   assert.equal(view.getByRole('textbox').value, 'ali');
   assert.deepEqual(calls, ['/api/ranking?page=1&q=ali', '/api/ranking?page=0&q=ali']);
-  cleanup();
 });
