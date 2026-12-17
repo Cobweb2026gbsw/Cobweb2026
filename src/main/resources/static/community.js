@@ -85,6 +85,11 @@ const CobwebCommunity=(()=>{
   function renderPost(post){
     const panel=root().querySelector('.community-detail');panel.replaceChildren();panel.append(node('p',label(post.category)+' · '+post.authorUsername+' · '+formatTime(post.createdAt)+(post.edited?' · 수정됨':''),'eyebrow'),node('h2',post.title));
     if(post.deleted)panel.append(node('p','삭제된 글 · 운영자만 볼 수 있습니다.','community-deleted'));
+    if(post.summaryEligible&&!post.deleted&&ctx.isAuthenticated()){
+      const scope=viewScope();
+      panel.append(ctx.studyAssist({kind:'summary',id:post.id,version:post.version,
+        current:()=>current===post&&viewScopeCurrent(scope),reload:()=>openPost(post.id)}));
+    }
     panel.append(node('pre',post.body||'','community-body'));
     if(post.problemNumber)panel.append(button('관련 문제 #'+post.problemNumber,()=>ctx.openProblem(post.problemNumber),true));
     const actions=node('div','','community-actions');

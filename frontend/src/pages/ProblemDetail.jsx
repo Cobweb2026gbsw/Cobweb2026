@@ -13,6 +13,7 @@ import {problemTrail,problemUrl,problemQuestionsUrl,rememberProblem,neighborDest
 import {markGuestDraft, returningGuestDraft, finishGuestDraftReturn} from '../lib/guestDraftReturn';
 import CodeEditor from '../components/CodeEditor';
 import ProblemStatement from '../components/ProblemStatement';
+import StudyAssist from '../components/StudyAssist';
 import ProblemAttribution from '../components/ProblemAttribution';
 import ProblemWorkspace from '../components/ProblemWorkspace';
 import SubmissionFeedback from '../components/SubmissionFeedback';
@@ -168,7 +169,9 @@ function DetailPage({dark}){
     </header>
     {(problem.error||catalog.error)&&<div className="cw-card"><p className="cw-status-message error" role="alert">{problem.error||catalog.error}</p><button type="button" className="cw-btn" onClick={()=>{if(problem.error)problem.reload();if(catalog.error)catalog.reload();}}>다시 시도</button></div>}
     {/* 언어가 정해지기 전에 편집하면 언어 키가 없는 초안이 생길 수 있어 준비 후에만 엽니다. */}
-    {p&&language&&<ProblemWorkspace activePanel={panel} onPanelChange={setPanel} statement={<ProblemStatement problem={p} language={language}/>}><div className="pd-side">
+    {p&&language&&<ProblemWorkspace activePanel={panel} onPanelChange={setPanel} statement={<ProblemStatement problem={p} language={language}>
+      {user && !gid && p.hintsAvailable && <StudyAssist kind="hints" id={number}/>}
+    </ProblemStatement>}><div className="pd-side">
       <TestRunPanel problem={p} number={number} language={language} code={code} disabled={busy||Boolean(guestDraft)||loading} onLoginRequired={requestLogin} submissionResult={submissionResult}
         renderSubmitAction={({testing,showSubmissionResult})=><button className="cw-btn primary" type="button"
           disabled={busy||testing||loading||Boolean(guestDraft)||!language||!code.trim()} onClick={()=>submit(showSubmissionResult)}>

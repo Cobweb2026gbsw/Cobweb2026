@@ -74,6 +74,52 @@ function rows(selector,data,render){
   data.forEach((item,i)=>{const row=document.createElement('div');row.className='row';
     render(item,i).forEach(text=>{const span=document.createElement('span');span.textContent=text;row.append(span);});box.append(row);});
 }
+// 최신 화면과 같은 요청 경로를 사용하며, 결과는 현재 열려 있는 문서 안에서만 보관합니다.
+function studyAssist({kind, id, version, current, reload}){
+  const summary=kind==='summary', section=document.createElement('section'), trigger=document.createElement('button');
+  const output=document.createElement(summary?'p':'ol'), error=document.createElement('p'), next=document.createElement('button');
+  const title=summary?'AI 글 요약 보기':'AI 힌트 보기';
+  let entries=[],visible=0,staleVersion=false;
+  section.setAttribute('aria-label',summary?'AI 게시글 요약':'AI 문제 힌트');
+  trigger.type='button';trigger.className='secondary';trigger.textContent=title;
+  trigger.setAttribute('aria-expanded','false');output.setAttribute('aria-live','polite');
+  error.setAttribute('role','alert');error.hidden=true;output.hidden=true;
+  next.type='button';next.className='secondary';next.hidden=true;
+  const render=()=>{
+    output.replaceChildren();output.hidden=visible===0;
+    if(summary&&visible)output.textContent=entries[0];
+    if(!summary)entries.slice(0,visible).forEach(text=>{const li=document.createElement('li');li.textContent=text;output.append(li);});
+    trigger.setAttribute('aria-expanded',String(visible>0));
+    trigger.textContent=visible?(summary?'요약 접기':'힌트 접기'):title;
+    next.hidden=visible===0||visible===entries.length;
+    if(!next.hidden)next.textContent=`다음 힌트 보기 (${visible+1}/${entries.length})`;
+  };
+  next.onclick=()=>{if(current()&&visible>0&&visible<entries.length){visible++;render();}};
+  trigger.onclick=async()=>{
+    if(trigger.disabled||!current())return;
+    trigger.disabled=true;error.hidden=true;
+    try{
+      if(staleVersion){await reload();return;}
+      if(!entries.length){
+        trigger.textContent=(summary?'요약':'힌트')+' 불러오는 중…';
+        const result=summary?await api('/api/community/posts/'+id+'/summary','POST',{version}):await api('/api/problems/'+id+'/hints','POST');
+        if(!current())return;
+        if(summary&&result?.eligible===false&&result.version===version){
+          trigger.hidden=true;output.hidden=false;output.textContent='요약할 수 있는 문장이 부족합니다.';return;
+        }
+        const items=summary?[result?.summary]:result?.hints;
+        if((summary&&result?.version!==version)||!Array.isArray(items)||items.length!==(summary?1:3)||items.some(text=>typeof text!=='string'||!text.trim()))throw Error('서버 응답 형식을 확인할 수 없습니다.');
+        entries=items;
+      }
+      visible=visible?0:1;render();
+    }catch(failure){
+      if(!current()||failure.stale)return;
+      staleVersion=summary&&failure.status===409;
+      trigger.textContent=staleVersion?'게시글 새로고침':title;error.textContent=failure.message;error.hidden=false;
+    }finally{trigger.disabled=false;}
+  };
+  section.append(trigger,error,output,next);return section;
+}
 async function list(){
   const session=sessionEpoch,view=viewEpoch,request=++problemListRequest;
   const data=await api('/api/problems?page='+page+'&search='+encodeURIComponent($('#search [name=q]').value));
@@ -91,6 +137,8 @@ async function openProblem(number){
     $('#problem-title').textContent=number+'. '+p.problem_title;$('#problem-meta').textContent=p.rank_type+' '+p.rank_int+' · 첫 해결 '+p.reward_points+'점 · '+p.time_limit_ms+' ms · '+p.memory_limit_mb+' MB';
     for(const [id,key] of [['description','description'],['input-description','input_description'],['output-description','output_description'],['constraints','constraints_text']])renderMarkdown($('#'+id),p[key]||'');
     $('#examples').replaceChildren();p.examples.forEach((e,i)=>renderExample($('#examples'),e,i));
+    if(token&&p.hintsAvailable)$('#examples').append(studyAssist({kind:'hints',id:number,
+      current:()=>currentView('problem',shownView,session)&&request===problemRequest}));
     executionMode=p.execution_mode;
     const select=$('#submission-language'), previous=select.value;
     select.replaceChildren();
@@ -541,7 +589,7 @@ document.querySelectorAll('[data-oauth]').forEach(b=>b.onclick=async()=>{
 });
 if(typeof CobwebCodeEditor==='object')CobwebCodeEditor.install(document);
 CobwebGroups.init({api,notice,show,isAuthenticated:()=>Boolean(token),languageLabel,languages:()=>languages,openProblem,openEditor,startGroupProblem,renderMarkdown,renderExample});
-CobwebCommunity.init({api,notice,show,isAuthenticated:()=>Boolean(token),isOperator:()=>permissions.canManage,openProblem});
+CobwebCommunity.init({api,notice,show,isAuthenticated:()=>Boolean(token),isOperator:()=>permissions.canManage,openProblem,studyAssist});
 (async()=>{const fragment=new URLSearchParams(location.hash.slice(1));token=fragment.get('accessToken');if(token){sessionEpoch++;history.replaceState({},'',location.pathname);}
   const session=sessionEpoch;languages=await api('/api/languages');if(!currentSession(session))return;
   if(!token)try{const fresh=await api('/api/auth/reissue','POST',null,false);if(!currentSession(session))return;token=fresh.accessToken;}catch{}

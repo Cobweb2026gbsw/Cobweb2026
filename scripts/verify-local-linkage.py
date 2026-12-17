@@ -58,7 +58,7 @@ def check_targets():
             "전용 Docker 컨테이너·DB만 허용합니다")
     versions = scalar("SELECT string_agg(CASE WHEN success THEN version ELSE 'failed' END, ',' "
                       "ORDER BY installed_rank) FROM flyway_schema_history")
-    require(versions == "1,2,3,4,5,6,7,8,9,10", "전용 DB에 PostgreSQL Flyway V1~V10 적용이 필요합니다")
+    require(versions == "1,2,3,4,5,6,7,8,9,10,11", "전용 DB에 PostgreSQL Flyway V1~V11 적용이 필요합니다")
     seed = int(scalar("SELECT COUNT(*) FROM problems WHERE problem_number=1000 "
                       "AND status='PUBLISHED' AND visibility='PUBLIC' AND execution_mode='FUNCTION'"))
     require(seed == 1, "전용 DB의 공개 FUNCTION 시드 문제 1000번이 없습니다")

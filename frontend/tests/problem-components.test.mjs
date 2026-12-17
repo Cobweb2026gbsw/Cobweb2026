@@ -360,3 +360,34 @@ test('late admin mutation cannot replace a newly selected problem',async()=>{
   fireEvent.click(view.getByRole('button',{name:/#1001/}));await waitFor(()=>view.getByRole('heading',{name:'문제 1001 상세'}));await act(async()=>{release(null);await tick();});
   assert.ok(view.getByRole('heading',{name:'문제 1001 상세'}));assert.equal(view.queryByRole('heading',{name:'문제 1000 상세'})===null,true);assert.equal(view.getByRole('button',{name:'비공개로 전환'}).disabled,false);cleanup();
 });
+
+test('public practice reveals its three hints in order after a single explicit request', async () => {
+  reset();
+  const Page = await component('pages/ProblemDetail.jsx');
+  const hints = ['데이터의 범위를 먼저 살펴보세요.', '반복되는 구간을 찾아보세요.', '구간 합의 차이를 비교하세요.'];
+  const requests = [];
+  globalThis.__problemApi = async (path, method, body) => {
+    if (path === '/api/languages') return [{id:'PYTHON', label:'Python', modes:['STDIN']}];
+    if (path === '/api/problems/1000') return {problem_number:1000,problem_title:'합 구하기',execution_mode:'STDIN',languages:['PYTHON'],examples:[],hintsAvailable:true};
+    if (path.endsWith('/hints')) {requests.push({path,method,body});return {hints};}
+    throw Error('unexpected ' + path);
+  };
+  const view = render(route(Page));
+  const first = await view.findByRole('button', {name:'AI 힌트 보기'});
+  assert.equal(requests.length, 0);
+  fireEvent.click(first);
+  await view.findByText(hints[0]);
+  assert.equal(view.queryByText(hints[1]), null);
+  fireEvent.click(view.getByRole('button', {name:'다음 힌트 보기 (2/3)'}));
+  assert.ok(view.getByText(hints[1]));
+  fireEvent.click(view.getByRole('button', {name:'다음 힌트 보기 (3/3)'}));
+  assert.ok(view.getByText(hints[2]));
+  fireEvent.click(view.getByRole('button', {name:'힌트 접기'}));
+  assert.equal(view.queryByText(hints[0]), null);
+  assert.deepEqual(requests,[{path:'/api/problems/1000/hints',method:'POST',body:null}]);
+  cleanup();
+  const group = render(route(Page, '/groups/2/problems/1000', '/groups/:gid/problems/:number'));
+  await group.findByRole('textbox', {name:'풀이 코드'});
+  assert.equal(group.queryByRole('button', {name:'AI 힌트 보기'}), null);
+  cleanup();
+});

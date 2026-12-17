@@ -10,7 +10,7 @@ function safeSourceUrl(value){
   try{const url=new URL(value);return ['http:','https:'].includes(url.protocol)&&!url.username&&!url.password?url.href:null;}catch{return null;}
 }
 
-export default function ProblemStatement({problem,language}){
+export default function ProblemStatement({problem,language,children}){
   if(!problem)return null;
   const tags=Array.isArray(problem.tags)?problem.tags.filter(tag=>typeof tag==='string'&&tag.trim()):[],sourceUrl=safeSourceUrl(problem.sourceUrl),sourceName=typeof problem.sourceName==='string'?problem.sourceName.trim():'';
   const fields=statementFields(problem);
@@ -25,5 +25,6 @@ export default function ProblemStatement({problem,language}){
     {examples.map((example,index)=><Example key={index} example={example} index={index}/>)}
     {tags.length>0&&<ul className="cw-problem-tags" aria-label="문제 태그">{tags.map((tag,index)=><li className="cw-badge mint" key={`${tag}:${index}`}>{tag}</li>)}</ul>}
     {(sourceName||sourceUrl)&&<p className="cw-hint">출처: {sourceUrl?<a href={sourceUrl} target="_blank" rel="noopener noreferrer">{sourceName||sourceUrl}</a>:sourceName}</p>}
+    {children}
   </article>;
 }

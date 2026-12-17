@@ -79,7 +79,7 @@ ZIP 기반 새 화면 소스는 `frontend/src/`이며 Gradle이 잠금 파일로
 [보안 검토 기록](docs/security/REVIEW.md)을 참고하세요.
 전체 API의 요청·응답·권한, DB와 채점 동작은 [백엔드 구현 명세](docs/BACKEND_SPEC.md)에 정리했습니다.
 
-local 프로필은 5433 포트의 PostgreSQL DB를 사용합니다. Flyway가 PostgreSQL 스키마, AI 리포트, 랭크 점수, 코테 자동완성, 가입 약관과 운영 기능 마이그레이션(V1~V10)을 순서대로 적용합니다. 아래 날짜가 붙은 MySQL 검증 기록은 전환 전 이력입니다.
+local 프로필은 5433 포트의 PostgreSQL DB를 사용합니다. Flyway가 PostgreSQL 스키마, AI 리포트, 랭크 점수, 코테 자동완성, 가입 약관과 운영 기능 마이그레이션(V1~V11)을 순서대로 적용합니다. 아래 날짜가 붙은 MySQL 검증 기록은 전환 전 이력입니다.
 기본 웹 기동에서는 Lv.0 입문 100문제, Lv.1 SKILLED 75문제, Lv.2 ELITE 90문제, Lv.3 EXPERT 80문제, Lv.4 LEGEND 50문제, Lv.5 MYTHIC 35문제, Lv.6 ABSOLUTE 20문제를 등록합니다.
 기존 체인 레이저 1문제까지 합쳐 기본 과정은 **451문제**입니다. 기존 사용자 문제의 번호·제목과 충돌하면
 트랜잭션 전체를 중단하며 덮어쓰지 않습니다. 기존 체인 레이저는 ID·제출·테스트를 보존한 채
@@ -159,6 +159,14 @@ EXPERT 80문제만 별도로 실제 Docker에서 재채점하려면 `EXPERT_CATA
 공개 연습 문제를 처음 맞힌 기록이 5개 쌓이면 리포트 페이지를 열 때 다음 회차를 생성합니다.
 생성을 켜려면 서버 `.env`에 `OPENAI_API_KEY`와 `OPENAI_ENABLED=true`를 설정하고 재기동합니다.
 기본 모델은 `gpt-6-luna`, 추론은 `none`입니다. [AI 리포트 운영 안내](docs/OPENAI_PREPARATION.md)를 참고하세요.
+
+### 게시글 요약과 문제 힌트
+
+로그인한 회원은 글 상세의 **AI 글 요약 보기**로 2~3문장 요약을 요청할 수 있습니다. 본문에서 공백·기호·낱자 등을 제외한 글자가 300자 이상이어야 합니다. 반복 문구, 의미 없는 자판 입력, 같은 작성자가 24시간 안에 공백만 달리해 다시 올린 글은 제외합니다. 긴 본문은 구간별로 읽은 뒤 합칩니다.
+공개 연습 문제의 **AI 힌트 보기**는 관찰, 접근 방법, 경계 조건을 한 단계씩 엽니다. 생성에는 공개된 문제 설명·입출력 규격·제한만 사용하며, 그룹·비공개·시험 문제는 대상에서 제외합니다.
+
+두 기능은 위의 서버 전용 OpenAI 설정을 사용합니다. `POST /api/community/posts/{id}/summary`는 현재 게시글 `version`을 받고, `POST /api/problems/{number}/hints`는 본문 없이 호출합니다. Flyway V11이 결과와 예약을 저장하며, 같은 내용의 요청은 계정 간 결과를 재사용합니다. 두 기능을 합친 새 생성 한도는 한국시간 하루 계정당 10회, 전체 100회이고 캐시 조회는 횟수를 소모하지 않습니다.
+
 
 ### 2026-10-26 문제별 시작 코드와 코드 편집기
 
@@ -422,7 +430,7 @@ PostgreSQL 초기 스키마는 **`src/main/resources/db/migration/V1__postgresql
 기존 MySQL V1–V22의 최종 35개 테이블, 제약·인덱스·시스템 그룹 보호 트리거와 선택적 체인 레이저 시드 함수까지 통합했습니다.
 입문·알고리즘 문제의 JSON 카탈로그는 문제 데이터의 원본이므로 유지합니다. 체인 레이저 SQL은 별도 파일로 복제하지 않습니다.
 
-- Flyway는 새 PostgreSQL DB에 V1~V10을 순서대로 적용하며, 기존 DB에서는 누락된 다음 버전부터 진행합니다. 약관 시행일은 해당 판본으로 운영 웹이 처음 정상 기동한 날의 한국 날짜로 기록됩니다.
+- Flyway는 새 PostgreSQL DB에 V1~V11을 순서대로 적용하며, 기존 DB에서는 누락된 다음 버전부터 진행합니다. 약관 시행일은 해당 판본으로 운영 웹이 처음 정상 기동한 날의 한국 날짜로 기록됩니다.
   SQL에는 비밀번호·CREATE DATABASE·실사용자 데이터가 없습니다.
 - SQL 적용만으로 문제를 무조건 공개하지 않습니다. Java의 기존 `curriculum.level0.enabled`/`demo.seed` 설정이 시드 함수를 선택적으로 호출합니다.
 - PostgreSQL은 identity PK, JSONB, BOOLEAN, UTC `TIMESTAMP(6)`와 `ON CONFLICT`/`RETURNING`을 사용합니다.
@@ -467,7 +475,7 @@ V2까지 적용한 DB는 소유자 계정으로 [랭크 점수 업그레이드 S
 
 새 DB를 한 번에 준비하려면 [neon-bootstrap.sql](deploy/postgres/neon-bootstrap.sql)을 사용합니다.
 Neon SQL Editor에서 운영 브랜치, Cobweb용 DB, DB 소유자 역할을 선택하고 파일 전체를 한 번 실행합니다.
-스키마, 기본 그룹, Flyway 이력 10개, 채점용 권한을 한 트랜잭션으로 설정합니다.
+스키마, 기본 그룹, Flyway 이력 11개, 채점용 권한을 한 트랜잭션으로 설정합니다.
 기존 Cobweb 테이블이나 동명의 채점 역할이 있으면 실행을 중단합니다.
 웹이 첫 기동 시 Flyway 이력을 확인하고 기본 과정 450문제와 체인 레이저를 등록합니다.
 

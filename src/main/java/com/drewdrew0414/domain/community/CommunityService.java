@@ -1,6 +1,7 @@
 package com.drewdrew0414.domain.community;
 
 import com.drewdrew0414.domain.problem.ProblemService;
+import com.drewdrew0414.global.openai.StudyAssistCache;
 import com.drewdrew0414.global.security.CustomUserDetails;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -89,17 +90,9 @@ public class CommunityService {
     }
     public Map<String,Object> post(long id,boolean includeDeleted,CustomUserDetails user) {
         if(includeDeleted) ProblemService.requireOperator(user);
-        var rows=db.queryForList("""
-            SELECT cp.*,author.username AS profile_username,p.problem_number,p.status AS problem_status,
-                   p.visibility AS problem_visibility,p.group_id AS problem_group_id
-            FROM community_posts cp
-            LEFT JOIN users author ON author.id=cp.author_id
-            LEFT JOIN problems p ON p.id=cp.problem_id WHERE cp.id=?
-            """,id);
-        if(rows.isEmpty() || (!includeDeleted && deleted(rows.getFirst().get("is_deleted"))))
-            throw new ApiException(HttpStatus.NOT_FOUND);
-        var p=rows.getFirst();
+        var p=postRow(id);
         boolean gone=deleted(p.get("is_deleted"));
+        if(!includeDeleted && gone) throw new ApiException(HttpStatus.NOT_FOUND);
         boolean manage=mayManage(p,user);
         Map<String,Object> result=new LinkedHashMap<>();
         result.put("id",p.get("id"));
@@ -113,6 +106,7 @@ public class CommunityService {
         result.put("updatedAt",isoUtc(p.get("updated_at")));
         result.put("edited",((Number)p.get("version")).longValue()>1);
         result.put("deleted",gone);
+        result.put("summaryEligible",allowsSummary(p) && meaningfulPost(p) && !cachedExclusion(id,summarySource(p)));
         result.put("canEdit",manage && !gone && (!"NOTICE".equals(p.get("category")) || ProblemService.operator(user)));
         result.put("canDelete",manage && !gone && (!"NOTICE".equals(p.get("category")) || ProblemService.operator(user)));
         result.put("problemNumber",publicProblemNumber(p,includeDeleted));
@@ -124,6 +118,63 @@ public class CommunityService {
         result.put("commentsPage",0);
         return result;
     }
+    // 상세 화면의 안내와 직접 요청은 동일한 본문·공개 범위·중복 판정을 사용합니다.
+    private Map<String,Object> postRow(long id) {
+        var rows=db.queryForList("""
+            SELECT cp.*,author.username AS profile_username,p.problem_number,p.status AS problem_status,
+                   p.visibility AS problem_visibility,p.group_id AS problem_group_id,
+                   EXISTS (SELECT 1 FROM community_posts prior
+                           WHERE prior.author_id=cp.author_id AND NOT prior.is_deleted AND prior.id<cp.id
+                             AND prior.created_at BETWEEN cp.created_at - INTERVAL '1 day' AND cp.created_at
+                             AND md5(regexp_replace(normalize(prior.body, NFKC), '[[:space:]]+', '', 'g'))=md5(current_body.norm)
+                             AND regexp_replace(normalize(prior.body, NFKC), '[[:space:]]+', '', 'g')=current_body.norm
+                             AND (prior.problem_id IS NULL OR EXISTS (SELECT 1 FROM problems linked
+                               WHERE linked.id=prior.problem_id AND linked.status='PUBLISHED'
+                                 AND linked.visibility='PUBLIC' AND linked.group_id IS NULL))) AS duplicate_body
+            FROM community_posts cp
+            CROSS JOIN LATERAL (SELECT regexp_replace(normalize(cp.body, NFKC), '[[:space:]]+', '', 'g') AS norm) current_body
+            LEFT JOIN users author ON author.id=cp.author_id
+            LEFT JOIN problems p ON p.id=cp.problem_id WHERE cp.id=?
+            """,id);
+        if(rows.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND);
+        return rows.getFirst();
+    }
+
+    private static boolean allowsSummary(Map<String,Object> post) {
+        return !deleted(post.get("is_deleted"))
+            && (post.get("problem_id")==null || publicProblemNumber(post,false)!=null);
+    }
+
+    private static boolean meaningfulPost(Map<String,Object> post) {
+        return !Boolean.TRUE.equals(post.get("duplicate_body")) && PostSummaryEligibility.accepts((String)post.get("body"));
+    }
+
+    record SummarySource(long version,String title,String body) {
+        String fingerprint() {
+            return StudyAssistCache.fingerprint(Long.toString(version),title,body);
+        }
+    }
+
+    private static SummarySource summarySource(Map<String,Object> row) {
+        return new SummarySource(((Number)row.get("version")).longValue(),(String)row.get("title"),(String)row.get("body"));
+    }
+
+    private boolean cachedExclusion(long id,SummarySource source) {
+        // 모델이 문맥 없는 입력이라고 확인한 현재 버전에는 다음 방문에서도 버튼을 숨깁니다.
+        return Boolean.TRUE.equals(db.queryForObject("""
+            SELECT EXISTS (SELECT 1 FROM study_assist_cache
+                           WHERE kind='POST_SUMMARY' AND resource_id=? AND content_hash=? AND result='[""]'::jsonb)
+            """,Boolean.class,id,source.fingerprint()));
+    }
+
+    SummarySource summarySource(long id,long expectedVersion) {
+        var row=postRow(id);
+        if(!allowsSummary(row)) throw new ApiException(HttpStatus.NOT_FOUND);
+        requireVersion(row,expectedVersion);
+        if(!meaningfulPost(row)) throw new ApiException(HttpStatus.BAD_REQUEST,"이 게시글은 장문 요약 대상이 아닙니다.");
+        return summarySource(row);
+    }
+
     /** 부모별 직접 자식만 페이지 단위로 내려 주므로 깊이 2 스레드도 잘리지 않고 단계별 확장할 수 있습니다. */
     public Map<String,Object> comments(long postId,Long parentId,int page,CustomUserDetails user) {
         return commentPage(postId,parentId,page,false,user);

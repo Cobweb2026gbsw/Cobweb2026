@@ -307,9 +307,13 @@ public class ProblemService {
                 "memory_limit_mb","execution_mode","status")) result.put(key,p.get(key));
         result.put("canLinkInForum", p.get("group_id") == null && "PUBLISHED".equals(p.get("status"))
                 && "PUBLIC".equals(p.get("visibility")));
+        result.put("hintsAvailable", false);
         if (Boolean.TRUE.equals(result.get("canLinkInForum"))) {
-            result.put("questionCount",db.queryForObject(
-                "SELECT COUNT(*) FROM community_posts WHERE problem_id=? AND category='PROBLEM_QNA' AND is_deleted=FALSE",Long.class,p.get("id")));
+            result.putAll(db.queryForMap("""
+                SELECT COUNT(*) AS "questionCount",
+                       NOT EXISTS (SELECT 1 FROM contest_problems WHERE problem_id=?) AS "hintsAvailable"
+                FROM community_posts WHERE problem_id=? AND category='PROBLEM_QNA' AND is_deleted=FALSE
+                """,p.get("id"),p.get("id")));
         }
         result.put("examples", db.queryForList(
             "SELECT input_text, output_text, explanation FROM problem_examples WHERE problem_id=? ORDER BY display_order",p.get("id")));

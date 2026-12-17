@@ -2,7 +2,7 @@
 -- Neon SQL Editor에서 앱이 사용할 브랜치·데이터베이스와 그 소유자 역할을 선택하고,
 -- CobWeb을 아직 설치하지 않은 DB에서 이 파일 전체를 한 번 실행합니다.
 -- 스키마·기본 그룹·Flyway 이력을 한 트랜잭션으로 적용합니다. 수업 문제는 웹 앱이 첫 기동 시 등록합니다.
--- 소스는 아래에 표시된 Flyway V1~V10 원문입니다. 마이그레이션 변경 시 본문과 검증된 체크섬을 함께 갱신합니다.
+-- 소스는 아래에 표시된 Flyway V1~V11 원문입니다. 마이그레이션 변경 시 본문과 검증된 체크섬을 함께 갱신합니다.
 
 BEGIN;
 SET LOCAL search_path TO public, pg_temp;
@@ -27,7 +27,8 @@ BEGIN
         'admin_judge_batches', 'admin_judge_inputs', 'admin_judge_jobs',
         'contest_clarifications', 'contest_announcements', 'problem_issues',
         'community_restrictions', 'problem_release_batches', 'problem_release_items',
-        'learning_report_controls', 'learning_report_attempts', 'flyway_schema_history'
+        'learning_report_controls', 'learning_report_attempts', 'study_assist_cache',
+        'study_assist_daily_budget', 'flyway_schema_history'
     ]) AS relations(name)
     WHERE to_regclass('public.' || name) IS NOT NULL
     LIMIT 1;
@@ -1018,6 +1019,34 @@ CREATE TABLE learning_report_attempts (
 CREATE INDEX idx_learning_report_attempts_day ON learning_report_attempts(usage_date);
 -- END V10__learning_report_operations.sql
 
+-- BEGIN V11__study_assist.sql
+-- 같은 게시글 버전·문제 내용을 읽는 여러 계정이 하나의 생성 결과를 공유합니다.
+CREATE TABLE study_assist_cache (
+    kind VARCHAR(16) NOT NULL CHECK (kind IN ('POST_SUMMARY', 'PROBLEM_HINTS')),
+    resource_id BIGINT NOT NULL,
+    content_hash VARCHAR(64) NOT NULL,
+    result JSONB,
+    claim_token UUID,
+    retry_after TIMESTAMPTZ,
+    PRIMARY KEY (kind, resource_id),
+    CHECK (result IS NULL OR jsonb_typeof(result) = 'array'),
+    CHECK (result IS NULL OR (claim_token IS NULL AND retry_after IS NULL))
+);
+
+-- 날짜는 한국시간 기준입니다. 0은 서버 전체 한도, 양수는 해당 계정의 한도입니다.
+CREATE TABLE study_assist_daily_budget (
+    usage_date DATE NOT NULL,
+    account_id BIGINT NOT NULL CHECK (account_id >= 0),
+    attempts INTEGER NOT NULL CHECK (attempts > 0),
+    PRIMARY KEY (usage_date, account_id)
+);
+
+-- 공백·유니코드 표기만 바꿔 재게시한 글을 같은 작성자의 최근 글에서 찾습니다.
+CREATE INDEX idx_community_post_summary_duplicate
+    ON community_posts (author_id, md5(regexp_replace(normalize(body, NFKC), '[[:space:]]+', '', 'g')), created_at)
+    WHERE NOT is_deleted;
+-- END V11__study_assist.sql
+
 -- 실제 Flyway 12.4.0의 PostgreSQL 스키마 이력과 검증된 마이그레이션 체크섬입니다.
 CREATE TABLE public.flyway_schema_history (
     installed_rank INTEGER NOT NULL,
@@ -1045,7 +1074,8 @@ INSERT INTO public.flyway_schema_history (
     (7, '7', 'admin judging', 'SQL', 'V7__admin_judging.sql', 1228398275, current_user, 0, TRUE),
     (8, '8', 'contest operations', 'SQL', 'V8__contest_operations.sql', -767158777, current_user, 0, TRUE),
     (9, '9', 'admin moderation', 'SQL', 'V9__admin_moderation.sql', -1004180387, current_user, 0, TRUE),
-    (10, '10', 'learning report operations', 'SQL', 'V10__learning_report_operations.sql', 1247010883, current_user, 0, TRUE);
+    (10, '10', 'learning report operations', 'SQL', 'V10__learning_report_operations.sql', 1247010883, current_user, 0, TRUE),
+    (11, '11', 'study assist', 'SQL', 'V11__study_assist.sql', -920522914, current_user, 0, TRUE);
 
 -- 채점 워커의 제출·코드 테스트 처리에 필요한 권한입니다. 이 역할 자체로는 로그인할 수 없습니다.
 -- 배포할 때 SQL로 별도 워커 로그인 역할을 만들고 cobweb_judge_runtime의 멤버로 추가합니다.

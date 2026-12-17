@@ -11,11 +11,21 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class LearningReportOpenAiConfiguration {
     @Bean(destroyMethod = "close")
-    ResponsesLearningReportGateway learningReportGateway(OpenAiProperties properties, ObjectMapper json) {
+    StructuredResponsesClient structuredResponsesClient(OpenAiProperties properties, ObjectMapper json) {
         HttpClient client = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(3))
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
-        return new ResponsesLearningReportGateway(properties, json, client);
+        return new StructuredResponsesClient(properties, json, client);
+    }
+
+    @Bean
+    LearningReportGateway learningReportGateway(StructuredResponsesClient client, ObjectMapper json) {
+        return new ResponsesLearningReportGateway(client, json);
+    }
+
+    @Bean
+    StudyAssistGateway studyAssistGateway(StructuredResponsesClient client) {
+        return new ResponsesStudyAssistGateway(client);
     }
 }

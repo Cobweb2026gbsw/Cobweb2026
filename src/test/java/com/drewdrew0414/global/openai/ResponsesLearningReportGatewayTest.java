@@ -34,7 +34,7 @@ class ResponsesLearningReportGatewayTest {
     @Test
     void sendsOnlyFixedResponsesRequestWithBoundedStructuredOutput() {
         var properties = configured();
-        var gateway = new ResponsesLearningReportGateway(properties, json, client);
+        var gateway = new ResponsesLearningReportGateway(new StructuredResponsesClient(properties, json, client), json);
         when(client.<byte[]>sendAsync(any(HttpRequest.class), any())).thenAnswer(invocation -> {
             HttpRequest request = invocation.getArgument(0);
             assertThat(request.uri()).isEqualTo(URI.create("https://api.openai.com/v1/responses"));
@@ -70,12 +70,12 @@ class ResponsesLearningReportGatewayTest {
     @Test
     void rejectsUnconfiguredAndMalformedFactsBeforeNetwork() {
         var properties = new OpenAiProperties();
-        var gateway = new ResponsesLearningReportGateway(properties, json, client);
+        var gateway = new ResponsesLearningReportGateway(new StructuredResponsesClient(properties, json, client), json);
         assertThat(gateway.isAvailable()).isFalse();
         assertSanitizedFailure(gateway, FACTS);
 
         properties = configured();
-        var enabled = new ResponsesLearningReportGateway(properties, json, client);
+        var enabled = new ResponsesLearningReportGateway(new StructuredResponsesClient(properties, json, client), json);
         assertThat(enabled.isAvailable()).isTrue();
         for (String invalid : List.of("", "[]", "{} {}", "{\"x\":1,\"x\":2}",
                 "{\"x\":\"" + "a".repeat(8100) + "\"}")) {
@@ -86,7 +86,7 @@ class ResponsesLearningReportGatewayTest {
 
     @Test
     void refusesProviderErrorsIncompleteAndUnexpectedOutputWithoutLeakingPayload() {
-        var gateway = new ResponsesLearningReportGateway(configured(), json, client);
+        var gateway = new ResponsesLearningReportGateway(new StructuredResponsesClient(configured(), json, client), json);
         for (HttpResponse<byte[]> bad : List.of(
                 response(429, TEST_KEY),
                 response(200, "{\"status\":\"incomplete\",\"output\":[]}"),
@@ -110,7 +110,7 @@ class ResponsesLearningReportGatewayTest {
     void cancelsAnExchangeThatNeverCompletesWithinTheDeadline() {
         var properties = configured();
         properties.setTimeoutMs(1000);
-        var gateway = new ResponsesLearningReportGateway(properties, json, client);
+        var gateway = new ResponsesLearningReportGateway(new StructuredResponsesClient(properties, json, client), json);
         var exchange = new CompletableFuture<HttpResponse<byte[]>>();
         when(client.<byte[]>sendAsync(any(HttpRequest.class), any())).thenReturn(exchange);
 

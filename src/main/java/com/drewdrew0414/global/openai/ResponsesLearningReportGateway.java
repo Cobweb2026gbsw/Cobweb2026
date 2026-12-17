@@ -1,29 +1,11 @@
 package com.drewdrew0414.global.openai;
 
-import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Flow;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
-import tools.jackson.core.StreamReadFeature;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** 고정된 Responses API를 사용하여 학습 리포트 문구만 생성합니다. */
-final class ResponsesLearningReportGateway implements LearningReportGateway, AutoCloseable {
-    private static final URI ENDPOINT = URI.create("https://api.openai.com/v1/responses");
-    private static final int MAX_RESPONSE_BYTES = 64 * 1024;
+/** 서버에서 집계한 학습 통계에 근거하여 리포트 문구를 생성합니다. */
+final class ResponsesLearningReportGateway implements LearningReportGateway {
     private static final int MAX_USER_SUMMARY = 200;
     private static final int MAX_CARRY_SUMMARY = 700;
     private static final String USER_SUMMARY = "userSummary";
@@ -46,190 +28,34 @@ final class ResponsesLearningReportGateway implements LearningReportGateway, Aut
             "required", List.of(USER_SUMMARY, CARRY_SUMMARY),
             "additionalProperties", false);
 
-    private final OpenAiProperties properties;
+    private final StructuredResponsesClient client;
     private final ObjectMapper json;
-    private final HttpClient client;
 
-    ResponsesLearningReportGateway(OpenAiProperties properties, ObjectMapper json, HttpClient client) {
-        this.properties = properties;
-        this.json = json;
+    ResponsesLearningReportGateway(StructuredResponsesClient client, ObjectMapper json) {
         this.client = client;
+        this.json = json;
     }
 
     @Override
     public boolean isAvailable() {
-        return properties.isEnabled() && properties.hasValidFutureConfiguration()
-                && properties.getMaxOutputTokens() >= 64;
+        return client.isAvailable();
     }
 
     @Override
     public Summary generate(String factsJson, String previousSummary) {
-        if (!isAvailable()) {
-            throw unavailable();
-        }
         try {
-            HttpRequest request = buildRequest(factsJson, previousSummary);
-            HttpResponse<byte[]> response = send(request);
-            if (response.statusCode() != 200 || response.body().length > MAX_RESPONSE_BYTES) {
-                throw unavailable();
+            if (!isAvailable() || factsJson == null || factsJson.length() > client.inputLimit()) throw new IllegalArgumentException();
+            String previous = previousSummary == null || previousSummary.isBlank()
+                    ? "" : StructuredResponsesClient.validatedText(previousSummary, MAX_CARRY_SUMMARY);
+            String input = json.writeValueAsString(Map.of("facts", client.readObject(factsJson), "previousSummary", previous));
+            var summary = client.request("learning_report", INSTRUCTIONS, REPORT_SCHEMA, input);
+            if (summary.size() != 2 || !summary.path(USER_SUMMARY).isString() || !summary.path(CARRY_SUMMARY).isString()) {
+                throw new IllegalArgumentException();
             }
-            String body = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(response.body())).toString();
-            return parseResponse(body);
-        } catch (InterruptedException error) {
-            Thread.currentThread().interrupt();
-            throw unavailable();
-        } catch (Exception error) {
-            // 외부 응답, 요청 자료, 헤더는 사용자가 보거나 로그에 남을 오류로 전달하지 않습니다.
-            throw unavailable();
-        }
-    }
-
-    private HttpRequest buildRequest(String factsJson, String previousSummary) {
-        String previous = previousSummary == null || previousSummary.isBlank()
-                ? "" : validatedText(previousSummary, MAX_CARRY_SUMMARY);
-        int budget = properties.getMaxInputCharacters();
-        if (factsJson == null || factsJson.length() > budget || previous.length() > budget - factsJson.length()) {
-            throw unavailable();
-        }
-        String input = json.writeValueAsString(Map.of("facts", readObject(factsJson), "previousSummary", previous));
-        if (input.length() > budget) {
-            throw unavailable();
-        }
-        String body = json.writeValueAsString(Map.of(
-                "model", properties.getModel(),
-                "instructions", INSTRUCTIONS,
-                "input", input,
-                "store", false,
-                "service_tier", "default",
-                "max_output_tokens", properties.getMaxOutputTokens(),
-                "reasoning", Map.of("effort", "none"),
-                "text", Map.of("format", Map.of(
-                        "type", "json_schema", "name", "learning_report", "strict", true, "schema", REPORT_SCHEMA))));
-        return HttpRequest.newBuilder(ENDPOINT)
-                .timeout(Duration.ofMillis(properties.getTimeoutMs()))
-                .header("Authorization", "Bearer " + properties.getApiKey())
-                .header("Content-Type", "application/json")
-                .header("Accept", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
-                .build();
-    }
-
-    private HttpResponse<byte[]> send(HttpRequest request)
-            throws InterruptedException, ExecutionException, TimeoutException {
-        CompletableFuture<HttpResponse<byte[]>> exchange = client.sendAsync(request, info -> new LimitedBody());
-        try {
-            // 헤더와 본문 읽기를 모두 한 번의 시간 한도로 제한합니다.
-            return exchange.get(request.timeout().orElseThrow().toMillis(), TimeUnit.MILLISECONDS);
-        } finally {
-            if (!exchange.isDone()) {
-                exchange.cancel(true);
-            }
-        }
-    }
-
-    private Summary parseResponse(String body) {
-        JsonNode response = readObject(body);
-        if (!"completed".equals(response.path("status").asString()) || !response.path("output").isArray()
-                || response.hasNonNull("error") || response.hasNonNull("incomplete_details")) {
-            throw unavailable();
-        }
-
-        JsonNode text = null;
-        for (JsonNode item : response.path("output")) {
-            if ("reasoning".equals(item.path("type").asString())) {
-                continue;
-            }
-            if (text != null || !"message".equals(item.path("type").asString())
-                    || !"assistant".equals(item.path("role").asString())
-                    || !"completed".equals(item.path("status").asString())
-                    || !item.path("content").isArray() || item.path("content").size() != 1) {
-                throw unavailable();
-            }
-            JsonNode part = item.path("content").get(0);
-            if (!"output_text".equals(part.path("type").asString()) || !part.path("text").isString()) {
-                throw unavailable();
-            }
-            text = part.path("text");
-        }
-        if (text == null) {
-            throw unavailable();
-        }
-
-        JsonNode summary = readObject(text.stringValue());
-        if (summary.size() != 2 || !summary.path(USER_SUMMARY).isString() || !summary.path(CARRY_SUMMARY).isString()) {
-            throw unavailable();
-        }
-        return new Summary(validatedText(summary.path(USER_SUMMARY).stringValue(), MAX_USER_SUMMARY),
-                validatedText(summary.path(CARRY_SUMMARY).stringValue(), MAX_CARRY_SUMMARY));
-    }
-
-    private JsonNode readObject(String input) {
-        try (var parser = json.reader().with(StreamReadFeature.STRICT_DUPLICATE_DETECTION).createParser(input)) {
-            JsonNode result = json.readTree(parser);
-            if (result == null || !result.isObject() || parser.nextToken() != null) {
-                throw unavailable();
-            }
-            return result;
-        }
-    }
-
-    private static String validatedText(String value, int maxCharacters) {
-        String text = value.strip();
-        if (text.isBlank() || text.codePointCount(0, text.length()) > maxCharacters
-                || !StandardCharsets.UTF_8.newEncoder().canEncode(text)
-                || text.codePoints().anyMatch(character -> Character.isISOControl(character)
-                        || Character.getType(character) == Character.FORMAT)) {
-            throw unavailable();
-        }
-        return text;
-    }
-
-    private static IllegalStateException unavailable() {
-        return new IllegalStateException("학습 리포트 생성에 실패했습니다.");
-    }
-
-    @Override
-    public void close() {
-        client.close();
-    }
-
-    private static final class LimitedBody implements HttpResponse.BodySubscriber<byte[]> {
-        private final HttpResponse.BodySubscriber<byte[]> delegate = HttpResponse.BodySubscribers.ofByteArray();
-        private Flow.Subscription subscription;
-        private long received;
-
-        @Override
-        public CompletionStage<byte[]> getBody() {
-            return delegate.getBody();
-        }
-
-        @Override
-        public void onSubscribe(Flow.Subscription subscription) {
-            this.subscription = subscription;
-            delegate.onSubscribe(subscription);
-        }
-
-        @Override
-        public void onNext(List<ByteBuffer> chunks) {
-            for (ByteBuffer chunk : chunks) {
-                received += chunk.remaining();
-                if (received > MAX_RESPONSE_BYTES) {
-                    subscription.cancel();
-                    delegate.onError(new IOException("응답 크기 한도를 초과했습니다."));
-                    return;
-                }
-            }
-            delegate.onNext(chunks);
-        }
-
-        @Override
-        public void onError(Throwable error) {
-            delegate.onError(error);
-        }
-
-        @Override
-        public void onComplete() {
-            delegate.onComplete();
+            return new Summary(StructuredResponsesClient.validatedText(summary.path(USER_SUMMARY).stringValue(), MAX_USER_SUMMARY),
+                    StructuredResponsesClient.validatedText(summary.path(CARRY_SUMMARY).stringValue(), MAX_CARRY_SUMMARY));
+        } catch (RuntimeException failure) {
+            throw new IllegalStateException("학습 리포트 생성에 실패했습니다.");
         }
     }
 }

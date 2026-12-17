@@ -28,7 +28,7 @@ function mock(handler){
     else if(path==='/api/problems/permissions')value={canCreate:true,canManage:true};
     else value=await handler(path,method,body);
     if(options.signal?.aborted)throw new DOMException('aborted','AbortError');
-    return new Response(JSON.stringify({success:!value?.__error,data:value?.__error?null:value,message:value?.__error}),{status:value?.__error?409:200,headers:{'Content-Type':'application/json'}});
+    return new Response(JSON.stringify({success:!value?.__error,data:value?.__error?null:value,message:value?.__error}),{status:value?.__error?(value.__status??409):200,headers:{'Content-Type':'application/json'}});
   };
   return calls;
 }
@@ -152,5 +152,85 @@ test('questions keep the selected chapter through search, writing, reading, and 
   const detail = await mount(await load('ForumPost'), article.pathname + article.search, '/forum/:id');
   assert.equal((await detail.findByRole('link', {name:'문제 #1450'})).getAttribute('href'), problem);
   assert.equal(detail.getByRole('link', {name:/목록으로/}).getAttribute('href'), filtered);
+  cleanup();
+});
+
+test('eligible post summary is requested on demand for its version and can be reopened without another request', async () => {
+  cleanup();
+  const summary = '<strong>두 가지 의견이 제시되었습니다.</strong>';
+  const calls = mock((path, method, body) => {
+    if (path.endsWith('/summary')) {
+      assert.equal(method, 'POST');
+      assert.deepEqual(body, {version:post.version});
+      return {version:post.version, summary};
+    }
+    return path.includes('/comments?') ? {items:[], total:0} : {...post, summaryEligible:true};
+  });
+  const view = await mount(await load('ForumPost'), '/forum/7', '/forum/:id');
+  const button = await view.findByRole('button', {name:'AI 글 요약 보기'});
+  assert.equal(calls.filter(call => call.path.endsWith('/summary')).length, 0);
+  fireEvent.click(button);
+  const result = await view.findByText(summary);
+  assert.equal(result.querySelector('strong'), null);
+  fireEvent.click(view.getByRole('button', {name:'요약 접기'}));
+  assert.equal(view.queryByText(summary), null);
+  fireEvent.click(view.getByRole('button', {name:'AI 글 요약 보기'}));
+  assert.ok(view.getByText(summary));
+  assert.equal(calls.filter(call => call.path.endsWith('/summary')).length, 1);
+  cleanup();
+});
+
+test('a stale post revision reloads eligibility before offering another summary', async () => {
+  cleanup();
+  let revised = false;
+  mock(path => {
+    if (path.endsWith('/summary')) {
+      revised = true;
+      return {__error:'게시글이 수정되었습니다.'};
+    }
+    if (path.includes('/comments?')) return {items:[], total:0};
+    return {...post, title:revised ? '수정 후 제목' : post.title, version:revised ? 4 : 3, summaryEligible:!revised};
+  });
+  const view = await mount(await load('ForumPost'), '/forum/7', '/forum/:id');
+  fireEvent.click(await view.findByRole('button', {name:'AI 글 요약 보기'}));
+  fireEvent.click(await view.findByRole('button', {name:'게시글 새로고침'}));
+  await view.findByText('수정 후 제목');
+  assert.equal(view.queryByRole('button', {name:'AI 글 요약 보기'}), null);
+  cleanup();
+});
+
+test('a post with no meaningful sentences has a terminal status and no retry action', async () => {
+  cleanup();
+  const calls = mock(path => {
+    if (path.endsWith('/summary')) return {eligible:false, version:post.version, summary:''};
+    return path.includes('/comments?') ? {items:[], total:0} : {...post, summaryEligible:true};
+  });
+  const view = await mount(await load('ForumPost'), '/forum/7', '/forum/:id');
+  fireEvent.click(await view.findByRole('button', {name:'AI 글 요약 보기'}));
+  await view.findByText('요약할 수 있는 문장이 부족합니다.');
+  assert.equal(view.queryByRole('button', {name:'AI 글 요약 보기'}), null);
+  assert.equal(calls.filter(call => call.path.endsWith('/summary')).length, 1);
+  cleanup();
+});
+
+test('concurrent generation rejects once and waits for an explicit reader retry', async () => {
+  cleanup();
+  let attempts = 0;
+  const calls = mock(path => {
+    if (path.endsWith('/summary')) {
+      if (++attempts === 1) return {__error:'요약을 생성하고 있습니다.', __status:429};
+      return {version:post.version, summary:'재시도한 요약'};
+    }
+    return path.includes('/comments?') ? {items:[], total:0} : {...post, summaryEligible:true};
+  });
+  const view = await mount(await load('ForumPost'), '/forum/7', '/forum/:id');
+  const action = await view.findByRole('button', {name:'AI 글 요약 보기'});
+  fireEvent.click(action);
+  fireEvent.click(action);
+  await view.findByText('요약을 생성하고 있습니다.');
+  assert.equal(calls.filter(call => call.path.endsWith('/summary')).length, 1);
+  fireEvent.click(action);
+  await view.findByText('재시도한 요약');
+  assert.equal(attempts, 2);
   cleanup();
 });

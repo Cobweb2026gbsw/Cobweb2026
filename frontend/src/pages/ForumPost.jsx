@@ -7,6 +7,7 @@ import { useResource, useScope } from '../lib/useResource';
 import { CATEGORIES, displayDate, forumListDestination, forumProblemUrl } from '../lib/community';
 import { profileHref } from '../lib/profileRoutes';
 import CommentBody from '../components/CommentBody';
+import StudyAssist from '../components/StudyAssist';
 import './common.css';
 import './Forum.css';
 
@@ -80,7 +81,7 @@ function Comment({item,postId,admin,disabled,onChange,canManage}){
   </article>;
 }
 export default function ForumPost({dark,admin=false}){
-  const {id}=useParams(),{user,permissions}=useAuth(),scope=useScope(),navigate=useNavigate();
+  const {id}=useParams(),{user,permissions,epoch}=useAuth(),scope=useScope(),navigate=useNavigate();
   const location=useLocation();
   const list=forumListDestination(new URLSearchParams(location.search).get('from'),admin);
   const editParams=new URLSearchParams({from:list});
@@ -105,6 +106,8 @@ export default function ForumPost({dark,admin=false}){
       <article className="cw-card fm-article"><div className="fm-article-top"><span className={`cw-badge ${category?.tone||'gray'}`}>{category?.label||post.category}</span>{post.deleted&&<span className="cw-badge red">삭제됨</span>}
         {post.problemNumber&&<Link className="cw-badge mint" to={forumProblemUrl(post.problemNumber, list)}>문제 #{post.problemNumber}</Link>}</div>
         <h1>{post.title}</h1><p className="fm-meta"><AuthorName item={post}/><span>{displayDate(post.createdAt)}</span>{post.edited&&<span>수정됨 · {displayDate(post.updatedAt)}</span>}</p>
+        {user && post.summaryEligible && !post.deleted && String(post.id) === id &&
+          <StudyAssist key={`${epoch}:${post.id}:${post.version}`} kind="summary" id={post.id} version={post.version} onReload={resource.reload}/>}
         <div className="fm-body">{post.body}</div><div className="fm-article-actions cw-actions">
           {post.canEdit&&<Link className="cw-btn sm" to={'/forum/'+id+'/edit?'+editParams}>게시글 수정</Link>}
           {post.canDelete&&<button className="cw-btn sm danger" disabled={busy} onClick={()=>mutate(false)}>게시글 삭제</button>}
