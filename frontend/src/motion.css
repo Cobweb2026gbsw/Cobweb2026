@@ -1,0 +1,33 @@
+/* Page and pagination motion only; existing layout and colors remain untouched. */
+@media (prefers-reduced-motion: no-preference) {
+  .cw-route-content.cw-motion-enter,
+  .cw-app-content.cw-motion-enter {
+    animation: cw-page-enter 660ms cubic-bezier(.22, 1, .36, 1) both;
+  }
+
+  .cw-pager button:not(:disabled) {
+    transition: transform 460ms cubic-bezier(.22, 1, .36, 1);
+  }
+
+  .cw-pager button:not(:disabled):active {
+    transform: translateY(1px) scale(.98);
+  }
+}
+
+@keyframes cw-page-enter {
+  from {
+    opacity: .72;
+    transform: translate3d(0, 9px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cw-route-content.cw-motion-enter,
+  .cw-app-content.cw-motion-enter {
+    animation: none !important;
+  }
+}

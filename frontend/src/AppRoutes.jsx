@@ -33,6 +33,8 @@ import Contests from './pages/Contests';
 import ContestDetail from './pages/ContestDetail';
 import './pages/common.css';
 import './pages/AdminOperations.css';
+import './motion.css';
+import usePageMotion from './lib/usePageMotion';
 
 const ProblemDetail = lazy(() => import('./pages/ProblemDetail'));
 const ProblemEditor = lazy(() => import('./pages/ProblemEditor'));
@@ -146,6 +148,7 @@ function RequireAuth({ manage = false }) {
   return <Outlet />;
 }
 export default function AppRoutes({ dark, setDark }) {
+  usePageMotion();
   const theme = { dark, setDark };
   return (
     <LoginReturnProvider><Routes>
