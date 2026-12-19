@@ -48,7 +48,7 @@ curriculum:
 
 # 개인 학습 리포트가 사용하는 서버 설정입니다. 브라우저와 채점 워커에 키를 전달하지 않습니다.
 openai:
-  enabled: ${OPENAI_ENABLED:false}
+  enabled: ${OPENAI_ENABLED:true}
   api-key: ${OPENAI_API_KEY:}
   model: ${OPENAI_MODEL:gpt-6-luna}
   allowed-models: ${OPENAI_ALLOWED_MODELS:gpt-6-luna}

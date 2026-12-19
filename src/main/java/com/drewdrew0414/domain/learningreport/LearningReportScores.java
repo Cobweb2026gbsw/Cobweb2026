@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
-final class LearningReportScores {
+public final class LearningReportScores {
     static final int BATCH_SIZE = 5;
     static final int PRACTICE_DAYS = 14;
     private static final List<String> RANKS =
@@ -73,7 +73,7 @@ final class LearningReportScores {
 
     private LearningReportScores() {}
 
-    static List<String> normalizedTopics(List<String> tags) {
+    public static List<String> normalizedTopics(List<String> tags) {
         return tags.stream().flatMap(tag -> TOPICS.getOrDefault(tag, List.of()).stream()).distinct().sorted().toList();
     }
 

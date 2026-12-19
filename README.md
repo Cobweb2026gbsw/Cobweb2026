@@ -168,6 +168,15 @@ EXPERT 80문제만 별도로 실제 Docker에서 재채점하려면 `EXPERT_CATA
 두 기능은 위의 서버 전용 OpenAI 설정을 사용합니다. `POST /api/community/posts/{id}/summary`는 현재 게시글 `version`을 받고, `POST /api/problems/{number}/hints`는 본문 없이 호출합니다. Flyway V11이 결과와 예약을 저장하며, 같은 내용의 요청은 계정 간 결과를 재사용합니다. 두 기능을 합친 새 생성 한도는 한국시간 하루 계정당 10회, 전체 100회이고 캐시 조회는 횟수를 소모하지 않습니다.
 
 
+### 문제 추천 (로지스틱 회귀)
+
+대시보드(`/dashboard`)의 **AI 추천 문제**와 `GET /api/recommendations/problems?limit=10`(로그인 필요, 1~50, 기본 10)은 아직 풀지 않은 공개 연습 문제 중 **첫 제출에서 맞힐 확률**이 약 65%에 가까운 문제부터 돌려줍니다. 외부 AI 서비스와 새 테이블은 쓰지 않습니다.
+
+- 예측: 사전 가중치 쪽으로 규제한 로지스틱 회귀를 서버가 뉴턴 방법으로 직접 학습합니다. 학습 표본은 사용자별 각 공개 연습 문제의 **첫 판정**(대회 제출·미채점 결과 제외)이며, 사용자 특징은 그 제출 **이전** 기록만 사용합니다.
+- 특징: 문제 난이도, 내 최고 해결 난이도와의 차이, 내 첫 제출 정답률, 주제별 숙련도(AI 학습 리포트와 같은 주제 분류), 다른 사용자의 첫 제출 정답률, 해결 경험량.
+- 기록이 부족하면(표본 60건 미만, 또는 정답·오답 한쪽이 10건 미만) 난이도 중심의 기본 가중치로 추천하며 응답 `model.source`가 `PRIOR`, 학습했다면 `TRAINED`입니다. 모델은 서버 메모리에 15분 보관한 뒤 다음 요청에서 다시 학습합니다. 학습에 실패해도 이전 모델이나 기본 가중치로 계속 응답합니다.
+- 응답 `data`: `{model:{source,trainingSamples,trainedAt}, items:[{number,title,rankType,rankInt,tags,solveProbability}]}`. 풀었거나 비공개·그룹·시험 문제는 포함하지 않습니다.
+
 ### 2026-10-26 문제별 시작 코드와 코드 편집기
 
 활성 React 화면의 일반 풀이·그룹 시험·제작 코드 입력은 CodeMirror 6를 사용합니다. 언어를 처음 선택하면 문제에 등록된
@@ -270,6 +279,7 @@ API·인증 필터·프런트 요청/렌더 경계에서 오류를 분류하며,
 | GET /api/terms/current | 현재 약관 판본, 시행일, 운영자와 문의 이메일 | 공개 |
 | GET /api/submissions/{id}/source | 일반 제출의 코드 원문 | 제출한 본인 |
 | GET /api/ranking?page=0 | 누적 점수 순 랭킹 | 공개 |
+| GET /api/recommendations/problems?limit=10 | 첫 제출 정답 확률 예측 기반 미해결 문제 추천 | 로그인 |
 | GET /api/profiles/{username} | 공개 프로필과 공개 해결 문제 | 공개 |
 | GET /api/me | 내 프로필 | 로그인 |
 | PATCH /api/me | 아이디, 소개, GitHub URL 수정 | 로그인 |
